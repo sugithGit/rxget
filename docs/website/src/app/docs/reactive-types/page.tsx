@@ -178,6 +178,17 @@ _s.contains('ell');`}</CodeBlock>
         automatically.
       </p>
 
+      <Callout variant="warning" title="Don't use the no-argument constructors for a list you will grow">
+        <p>
+          <code>RxList()</code>, <code>RxMap()</code> and <code>RxSet()</code>{" "}
+          with no argument wrap a <code>const</code> empty collection, so the
+          first <code>add</code> throws. Write <code>&lt;String&gt;[].obs</code>{" "}
+          or <code>RxList&lt;String&gt;([])</code>. The same applies to a
+          generated collection field whose default is <code>const []</code>:
+          assign a new list instead of mutating it.
+        </p>
+      </Callout>
+
       <CodeBlock>{`final _items = <String>[].obs;
 
 _items.add('a');
@@ -233,25 +244,26 @@ _user.refresh();                   // force listeners to fire
 // Or replace the whole value
 _user.value = User('Bea', 30);     // notifies if != previous
 
-// update() gives you the current value to mutate, then notifies
-_user.update((u) {
-  u!.name = 'Bea';
-});`}</CodeBlock>
+// update() gives you the current value to mutate, then always notifies —
+// even though it is the same object
+_user.update((u) => u!..name = 'Bea');`}</CodeBlock>
 
       <h3>refresh() vs trigger()</h3>
       <p>
-        Both force a notification. <code>refresh()</code> notifies widget
-        listeners. <code>trigger(value)</code> additionally pushes the value
-        onto the stream even when it is unchanged, which matters for{" "}
-        <a href="/docs/workers">workers</a>:
+        Both notify every listener (<code>Obx</code>,{" "}
+        <code>GetBuilder</code>, and <a href="/docs/workers">workers</a>{" "}
+        through the stream) even when the value is unchanged. The difference
+        is the input: <code>refresh()</code> re-announces the current value,
+        while <code>trigger(v)</code> sets <code>v</code> first and notifies
+        whether or not it changed.
       </p>
 
       <CodeBlock>{`final _seconds = 2.obs;
 ever(_seconds, (v) => print('got \$v'));
 
-_seconds.value = 2;    // no output — same value
-_seconds.trigger(2);   // prints 'got 2' — forced through the stream
-_seconds.refresh();    // rebuilds widgets, does not re-emit to the stream`}</CodeBlock>
+_seconds.value = 2;    // no output — same value, nothing notified
+_seconds.trigger(2);   // prints 'got 2', and rebuilds any Obx reading it
+_seconds.refresh();    // prints 'got 2' again — same effect, current value`}</CodeBlock>
 
       <h2>Nullable values</h2>
 

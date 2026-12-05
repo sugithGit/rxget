@@ -20,7 +20,7 @@ export default function InstallationPage() {
       <p>Or by hand:</p>
 
       <CodeBlock language="yaml" title="pubspec.yaml">{`dependencies:
-  rxget: ^0.1.3`}</CodeBlock>
+  rxget: ^1.0.0`}</CodeBlock>
 
       <h2>Import</h2>
 
@@ -84,21 +84,16 @@ dev_dependencies:
 
       <h3>Lint rules</h3>
       <p>
-        Enforces the architecture rules in the editor. See{" "}
-        <a href="/docs/lint">Lint Rules</a>.
+        Enforces the architecture rules in the editor and in{" "}
+        <code>flutter analyze</code>. It needs Dart 3.10+ and is not on pub.dev
+        yet: clone the repository and enable it by path. It goes in{" "}
+        <code>analysis_options.yaml</code> only, not <code>pubspec.yaml</code>.
+        See <a href="/docs/lint">Lint Rules</a>.
       </p>
-
-      <CodeBlock language="yaml" title="pubspec.yaml">{`dev_dependencies:
-  rxget_lint: ^0.0.1`}</CodeBlock>
 
       <CodeBlock language="yaml" title="analysis_options.yaml">{`plugins:
   rxget_lint:
-    path: rxget_lint
-
-diagnostics:
-  getx_state_must_be_private: error
-  avoid_public_rx_declaration: error
-  avoid_rx_outside_getx_state: warning`}</CodeBlock>
+    path: /absolute/path/to/rxget/packages/rxget_lint`}</CodeBlock>
 
       <p>
         Restart the analysis server afterwards — in VS Code,{" "}
@@ -112,8 +107,8 @@ diagnostics:
       </p>
 
       <CodeBlock language="yaml" title="pubspec.yaml">{`dependencies:
-  flutter_hooks: ^0.21.3
-  hooks_rxget: ^0.0.1`}</CodeBlock>
+  flutter_hooks: ^0.21.3+1
+  hooks_rxget: ^0.0.2`}</CodeBlock>
 
       <h2>Verifying it works</h2>
 

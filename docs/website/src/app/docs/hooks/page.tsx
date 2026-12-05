@@ -22,9 +22,9 @@ export default function HooksPage() {
       <h2>Setup</h2>
 
       <CodeBlock language="yaml" title="pubspec.yaml">{`dependencies:
-  rxget: ^0.1.3
-  flutter_hooks: ^0.21.3
-  hooks_rxget: ^0.0.1`}</CodeBlock>
+  rxget: ^1.0.0
+  flutter_hooks: ^0.21.3+1
+  hooks_rxget: ^0.0.2`}</CodeBlock>
 
       <h2>useGetIn</h2>
 
@@ -181,7 +181,7 @@ final archive = useGetIn(
 
       <PageNav
         prev={{ title: "Lint Rules", href: "/docs/lint" }}
-        next={{ title: "The Reactivity Engine", href: "/docs/internals/reactivity" }}
+        next={{ title: "Testing", href: "/docs/testing" }}
       />
     </>
   );

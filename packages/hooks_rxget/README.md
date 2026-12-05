@@ -119,6 +119,5 @@ testWidgets('useGetIn registers and disposes', (tester) async {
 });
 ```
 
-Tear down the container between tests with
-`Get.deleteAll(force: true); Get.reset();`. See rxget's
+Tear down the container between tests with `tearDown(Get.reset)`. See rxget's
 [testing guide](https://github.com/sugithGit/rxget/blob/master/packages/rxget/documentation/en_US/testing.md).

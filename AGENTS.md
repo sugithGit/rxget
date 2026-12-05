@@ -62,8 +62,8 @@ that change unless intended.
 6. Controllers never navigate or show dialogs — set state, react with `Obl`.
 7. GetX routing, `GetView`, `GetX<T>`, `ObxValue`, `StateMixin`, `Bindings`,
    `Get.putAsync`, `Get.create`, `Get.snackbar` do not exist.
-8. Tests: `tearDown(() { Get.deleteAll(force: true); Get.reset(); })` —
-   `Get.reset()` alone does not call `onClose()`.
+8. Tests: `tearDown(Get.reset)` — it closes every created controller
+   (permanent included) and clears the container.
 
 Full rules, templates and a mistake catalogue:
 [packages/rxget/documentation/en_US/agents.md](packages/rxget/documentation/en_US/agents.md).

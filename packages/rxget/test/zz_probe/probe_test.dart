@@ -126,7 +126,7 @@ void main() {
     c.increment();
     await tester.pump();
     expect(find.text('count: 1'), findsOneWidget);
-    Get.delete<CounterController>();
+    await tester.pump(const Duration(milliseconds: 500));
   });
   testWidgets('getbuilder', (tester) async {
     Get.put(CounterController(FakeCounterRepository()));
@@ -202,5 +202,48 @@ void main() {
     final x = 0.obs..close();
     await tester.pumpWidget(MaterialApp(home: Obx(() => Text('${x.value}'))));
     print('closed obx exception: ${tester.takeException().runtimeType}');
+  });
+
+  test('reset now closes', () {
+    final c = Get.put(CounterController(FakeCounterRepository()), permanent: true);
+    Get.reset();
+    print('reset closes: ${c.isClosed} registered=${Get.isRegistered<CounterController>()}');
+  });
+  testWidgets('getin parent rebuild no leak', (tester) async {
+    final flip = false.obs;
+    await tester.pumpWidget(MaterialApp(home: Obx(() => GetInWidget(
+      dependencies: [GetIn<CounterController>(() => CounterController(FakeCounterRepository()), lazy: false)],
+      child: Text('${flip.value}'),
+    ))));
+    flip.value = true;
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    print('after parent rebuild+unmount registered=${Get.isRegistered<CounterController>()}');
+    flip.close();
+  });
+  testWidgets('getbuilder lazy getin autoRemove', (tester) async {
+    final show = true.obs;
+    await tester.pumpWidget(MaterialApp(home: GetInWidget(
+      dependencies: [GetIn<CounterController>(() => CounterController(FakeCounterRepository()))],
+      child: Obx(() => show.value ? GetBuilder<CounterController>(builder: (c) => Text('x')) : const SizedBox()),
+    )));
+    show.value = false;
+    await tester.pump();
+    print('lazy getin after GetBuilder unmount registered=${Get.isRegistered<CounterController>()}');
+    show.close();
+  });
+  test('RxList() empty add', () {
+    final l = RxList<int>();
+    try { l.add(1); print('RxList() add ok'); } catch (e) { print('RxList() add throws ${e.runtimeType}'); }
+  });
+  test('listen after worker dispose', () async {
+    final x = 0.obs;
+    final w = ever<int>(x, (_) {});
+    w.dispose();
+    var got = -1;
+    ever<int>(x, (v) => got = v);
+    x.value = 3;
+    await Future<void>.delayed(Duration.zero);
+    print('ever after dispose got=$got');
   });
 }

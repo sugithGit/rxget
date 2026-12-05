@@ -131,7 +131,7 @@ Text(AppLocalizations.of(context)!.hello);   // flutter_localizations, intl, sla
 
       <CodeBlock language="yaml">{`dependencies:
 -  get: ^4.6.6
-+  rxget: ^0.1.3`}</CodeBlock>
++  rxget: ^1.0.0`}</CodeBlock>
 
       <CodeBlock language="bash">{`# update imports across the project
 grep -rl "package:get/get.dart" lib/ \\
@@ -230,12 +230,7 @@ GetInWidget(
 
       <CodeBlock language="yaml" title="analysis_options.yaml">{`plugins:
   rxget_lint:
-    path: rxget_lint
-
-diagnostics:
-  getx_state_must_be_private: error
-  avoid_public_rx_declaration: error
-  avoid_rx_outside_getx_state: info    # raise once the migration lands`}</CodeBlock>
+    path: /absolute/path/to/rxget/packages/rxget_lint`}</CodeBlock>
 
       <h2>What ports unchanged</h2>
 

@@ -217,10 +217,11 @@ class ProfilePage extends StatelessWidget {
 }
 ```
 
-Keep the `build` that creates `GetInWidget` free of reactive reads or
-`Theme.of`/`MediaQuery.of` lookups so it does not rebuild; a rebuilt parent
-hands `GetInWidget` new `GetIn` objects that will not delete the controller on
-unmount.
+`GetInWidget` registers its dependencies once, at mount, and disposes exactly
+those (in reverse order) at unmount, so parent rebuilds are harmless. Do not
+change the dependency list of a mounted `GetInWidget` (debug builds assert);
+to swap it — e.g. a different user id — give the `GetInWidget` a new `Key`:
+`GetInWidget(key: ValueKey(userId), dependencies: [...], child: ...)`.
 
 ### View
 
@@ -305,10 +306,7 @@ class FakeProfileRepository implements ProfileRepository {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  tearDown(() {
-    Get.deleteAll(force: true); // runs onClose()
-    Get.reset();                // clears the registry
-  });
+  tearDown(Get.reset); // closes every controller, then clears the registry
 
   test('load fills state', () async {
     final c = Get.put(ProfileController(FakeProfileRepository()));
@@ -346,15 +344,17 @@ Testing facts agents get wrong:
 
 - Tests **cannot** write `state._x` (private to another library). Drive state
   through controller methods, constructor parameters and fakes.
-- `Get.reset()` does **not** call `onClose()`; pair it with
-  `Get.deleteAll(force: true)`.
-- `Get.put` does not overwrite; register fakes **before** the code under test
+- `tearDown(Get.reset)` is the whole teardown: it calls `onClose()` on every
+  created instance (permanent included) and empties the container.
+- `Get.put` does not overwrite (it keeps the old instance); register fakes **before** the code under test
   registers the real thing, or use `Get.replace`.
 - `onReady()` never runs in plain `test()`; it needs a frame (`testWidgets`).
 - Workers deliver asynchronously: `await Future<void>.delayed(Duration.zero)`.
 - `Obx`/`GetBuilder` changes need `await tester.pump()`.
-- Debounce/interval timers must be flushed (`pump(duration)`) or the controller
-  disposed **inside** the `testWidgets` body.
+- Debounce/interval timers must be flushed with `pump(duration)` **inside** the
+  `testWidgets` body. Disposing the worker or deleting the controller does not
+  cancel a running timer (known issue), so "A Timer is still pending" fails the
+  test otherwise.
 
 Full guide: [testing.md](testing.md).
 
@@ -422,13 +422,15 @@ an un-parameterised `GetxController`.
 | `Obx(() => Text(c.state.isEditing.toString()))` where `isEditing` is plain | No reactive read → `ObxError` / never updates | Make it `Rx`, or use `GetBuilder` + `update()` |
 | `final n = c.state.count; Obx(() => Text('$n'))` | Read outside the builder → `ObxError` | Read inside: `Obx(() => Text('${c.state.count}'))` |
 | `Obx(() => ListView.builder(itemBuilder: (_, i) => Text(c.state.items[i])))` only | `itemBuilder` runs outside the `Obx` scope | Read `items.length` in the builder, or `Obx` per item |
-| Mutating a model inside `Rx<User>` | Same reference → no notification | `copyWith` + assign, or `refresh()` |
+| Mutating a model inside `Rx<User>` and assigning it back to `.value` | Same reference → `==` → no notification | `_user.update((u) => u!..name = x)` (always notifies), or assign a `copyWith` |
 | `RxList<int>()` then `.add` | Default is a const unmodifiable list | `<int>[].obs` |
 | Calling `Get.snackbar` / navigating in a controller | API removed | Set state; react with `Obl` |
 | `Get.find` in a widget's field initializer | May run before `GetInWidget.initState` | `Get.find` inside `build` |
 | `Get.put(controller)` in `build` | Second call is ignored; controller never deleted | `GetInWidget` |
 | `GetBuilder` as first resolver of a lazy `GetIn` controller | Deletes it on unmount while the scope lives | `autoRemove: false`, or `lazy: false` |
-| `tearDown(Get.reset)` expecting disposal | `reset` does not call `onClose()` | `Get.deleteAll(force: true); Get.reset();` |
+| No teardown between tests | Registrations and controllers leak into the next test | `tearDown(Get.reset)` |
+| A `debounce`/`interval` callback touching a closed controller | Disposing the worker does not cancel a running timer | Start the callback with `if (isClosed) return;` |
+| Changing `GetInWidget.dependencies` on rebuild | Registered once at mount; debug assert | New `Key` on the `GetInWidget` |
 | Writing `c.state._x.value = …` in a test | Private to another library — does not compile | Use controller methods / fakes |
 | `import 'package:get/get.dart'` next to rxget | Name collisions | Use only `package:rxget/rxget.dart` |
 
@@ -463,4 +465,4 @@ Do not silence these with `// ignore:` unless the user asks.
 - [ ] `onInit`/`onClose` overrides call `super`; workers and controllers disposed.
 - [ ] Generated files rebuilt; `flutter analyze` and `flutter test` pass.
 - [ ] Tests added: controller unit tests, a widget test per screen, teardown
-      with `Get.deleteAll(force: true); Get.reset();`.
+      with `tearDown(Get.reset)`.

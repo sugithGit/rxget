@@ -231,14 +231,15 @@ User().obs; Rx<User>(user); Rxn<User>();      // objects, nullable
 RxnInt(); RxnString(); RxnBool(); RxnDouble(); RxNum(0);
 ```
 
-- `x.value` reads/writes; writing an equal value does not notify; `x.refresh()`
-  forces a notification.
+- `x.value` reads/writes; writing an equal value does not notify;
+  `x.trigger(v)` and `x.refresh()` always notify.
 - Collections notify on every mutating call (`add`, `remove`, `[]=`, `sort`,
   `assignAll`, …). `RxList()` with no argument is **unmodifiable** — start from
   a literal.
-- Objects compare by `==`: assign a new instance (`copyWith`) or `refresh()`
-  after mutating in place.
-- Streams: `listen`, `listenAndPump`, `stream`, `bindStream`.
+- Objects: mutate in place with `x.update((u) => u!..name = 'b')` (always
+  notifies), or assign a new instance.
+- Streams: `listen`, `listenAndPump`, `stream`, `bindStream` (cancelled when
+  the value is closed).
 - `close()` releases everything; writes after close are ignored.
 - `debugLabel` names a value in error messages.
 
@@ -310,7 +311,9 @@ GetInWidget(
 ```
 
 `GetIn` is lazy by default and only deletes what it registered, so nested or
-repeated scopes never delete each other's instances.
+repeated scopes never delete each other's instances. `GetInWidget` registers
+once at mount and disposes in reverse order at unmount; to swap its
+dependencies, give it a new `Key`.
 
 The container:
 
@@ -326,7 +329,7 @@ The container:
 | `Get.replace<P>(child, {tag})` / `Get.lazyReplace` | Swap an implementation |
 | `Get.reload<S>()` / `Get.reloadAll()` | Close and rebuild on next `find` |
 | `Get.isRegistered<S>()` / `Get.isPrepared<S>()` / `Get.getInstanceInfo<S>()` | Inspect |
-| `Get.reset()` | Empty the registry **without** calling `onClose()` |
+| `Get.reset()` | Close every created instance (`onClose`, permanent included), then empty the registry |
 
 `permanent: true` survives `delete` (unless `force`); `fenix: true` keeps the
 factory after `delete`. There is no `Get.putAsync` (await, then `put`) and no
@@ -347,10 +350,7 @@ More: [lifecycle.md](documentation/en_US/lifecycle.md).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  tearDown(() {
-    Get.deleteAll(force: true); // runs onClose()
-    Get.reset();                // empties the container
-  });
+  tearDown(Get.reset); // closes every controller, then empties the container
 
   test('increment', () {
     final c = Get.put(CounterController());

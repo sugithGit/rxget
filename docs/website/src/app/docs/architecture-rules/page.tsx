@@ -203,29 +203,23 @@ Get.put(CartController());`}</CodeBlock>
 
       <h2>Turning on the lints</h2>
       <p>
-        The lint rules are a separate package. Add it as a dev dependency and
-        enable the plugin:
+        The lint rules are a separate analyzer plugin (Dart 3.10+). It is not
+        on pub.dev yet; clone the repository and enable it by path in{" "}
+        <code>analysis_options.yaml</code> (not <code>pubspec.yaml</code>):
       </p>
-
-      <CodeBlock language="yaml" title="pubspec.yaml">{`dev_dependencies:
-  rxget_lint: ^0.0.1`}</CodeBlock>
 
       <CodeBlock language="yaml" title="analysis_options.yaml">{`plugins:
   rxget_lint:
-    path: rxget_lint
-
-diagnostics:
-  getx_state_must_be_private: error
-  avoid_public_rx_declaration: error
-  avoid_rx_outside_getx_state: warning`}</CodeBlock>
+    path: /absolute/path/to/rxget/packages/rxget_lint`}</CodeBlock>
 
       <Callout variant="tip" title="Adopt the rules incrementally">
         <p>
-          On an existing GetX codebase, start every rule at{" "}
-          <code>info</code>, fix a package at a time, then raise to{" "}
-          <code>warning</code> and <code>error</code>. Rules 1 and 2 are
-          compile- and run-time checks and cannot be softened, so migrate
-          controllers to the typed state shape first.
+          On an existing GetX codebase, start with{" "}
+          <code>avoid_rx_outside_getx_state: false</code> under the
+          plugin&apos;s <code>diagnostics</code> key, fix a package at a time,
+          then remove the override. Rules 1 and 2 are compile- and run-time
+          checks and cannot be softened, so migrate controllers to the typed
+          state shape first. See <a href="/docs/lint">Lint Rules</a>.
         </p>
       </Callout>
 

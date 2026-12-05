@@ -23,12 +23,11 @@ export default function ListNotifierPage() {
       <h2>The type hierarchy</h2>
 
       <CodeBlock>{`Listenable
-  └── ListNotifier                     with Single + Group mixins
-        ├── ListNotifierSingle         single listeners only
-        ├── ListNotifierGroup          id-keyed listeners only
-        ├── GetListenable<T>           adds a value and a stream
-        │     └── _RxImpl<T>  →  Rx<T>, RxInt, RxString, RxList, ...
-        └── GetxController<T>          adds state + update()`}</CodeBlock>
+  ├── ListNotifierSingle               single listeners only (Listenable + SingleMixin)
+  │     └── GetListenable<T>           adds a value and a stream
+  │           └── _RxImpl<T>  →  Rx<T>, RxInt, RxString, RxList, ...
+  └── ListNotifier                     Single + Group mixins (id-keyed listeners)
+        └── GetxController<T>          adds state + update([ids])`}</CodeBlock>
 
       <h2>ListNotifierSingleMixin</h2>
       <p>The flat listener list. This is what <code>Obx</code> subscribes to.</p>

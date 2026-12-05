@@ -228,7 +228,8 @@ count.value = 5; // no rebuild
 To notify regardless of equality:
 
 ```dart
-count.refresh();  // notify listeners with the current value
+count.trigger(5); // set and always notify
+count.refresh();  // notify with the current value
 ```
 
 Every observing `Obx` coalesces a burst of writes into **one** rebuild per
@@ -236,25 +237,22 @@ microtask, so changing ten fields in a loop rebuilds each widget once.
 
 ### Objects and models
 
-`Rx<T>` compares with `==`. If you mutate an object in place, the reference is
-unchanged and nothing notifies. Two options:
+Setting `value` compares with `==`, so assigning the same (mutated) object does
+not notify. Use `update` or `trigger`, which **always** notify:
 
 ```dart
 final _user = User(name: 'a').obs;
 
-// 1. Immutable models (recommended): assign a new object.
+// Mutate in place and notify:
+_user.update((u) => u!..name = 'b');
+
+// Or with immutable models, assign a new object:
 _user.value = _user.value.copyWith(name: 'b');
-
-// 2. Mutable models: mutate, then refresh().
-_user.value.name = 'b';
-_user.refresh();
 ```
 
-`Rx.update(fn)` assigns `fn(value)` — useful with `copyWith`:
-
-```dart
-_user.update((u) => u!.copyWith(name: 'b'));
-```
+`update(fn)` stores `fn(currentValue)` and notifies every listener (`Obx`,
+`GetBuilder`, workers, streams) even if the result is the same object.
+`trigger(v)` sets `v` and notifies even when `v` equals the current value.
 
 ### Lists, maps and sets
 
@@ -308,7 +306,8 @@ Every reactive value can be consumed as a broadcast stream:
 final sub = count.listen((v) => print(v));     // StreamSubscription<int>
 count.listenAndPump((v) => print(v));          // also emits the current value now
 count.stream.map((v) => v * 2);
-count.bindStream(someStream);                  // write every event into count
+count.bindStream(someStream);                  // write every event into count;
+                                               // cancelled when count is closed
 ```
 
 Stream delivery is **asynchronous** (a later microtask) — keep that in mind in

@@ -61,20 +61,16 @@ The container is **global**. Anything a test registers is visible to the next
 test unless you remove it.
 
 ```dart
-tearDown(() {
-  Get.deleteAll(force: true); // runs onClose() on every controller
-  Get.reset();                // empties the registry
-});
+tearDown(Get.reset);
 ```
 
-- `Get.reset()` (an alias for `Get.resetInstance()`) clears the registry
-  **without** calling `onClose()`. Use it alone when you only need a clean
-  container.
-- `Get.deleteAll(force: true)` deletes every registration — permanent ones
-  included — running each controller's `onClose()` (and so each state's
-  `onClose()`). Use it when disposal matters: workers with timers, streams,
-  `TextEditingController`s.
-- Doing both is the safest default.
+`Get.reset()` (an alias for `Get.resetInstance()`) calls `onClose()` on every
+lifecycle instance that was created — **permanent ones included**, newest
+first — and then empties the registry. Each controller's `onClose()` closes its
+state, so workers, streams and reactive values from one test cannot leak into
+the next. Lazy registrations that were never built have nothing to close and are
+simply dropped. Instances handed out by `Get.spawn` are not tracked by the
+container and are not closed.
 
 Because the container is global, tests that share one isolate cannot run
 concurrently against different registrations. `flutter test` runs files in
@@ -109,7 +105,7 @@ or a fake that returns the data you want.
 ```dart
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  tearDown(() { Get.deleteAll(force: true); Get.reset(); });
+  tearDown(Get.reset);
 
   test('increment adds one', () {
     final c = Get.put(CounterController());
@@ -211,7 +207,8 @@ test('uses the fake', () {
 });
 ```
 
-- `Get.put` does **not** overwrite an existing registration. If something
+- `Get.put` does **not** overwrite an existing registration (it keeps the old
+  instance and logs a warning in debug). If something
   registered the real implementation first, use
   `Get.replace<TodoRepository>(FakeTodoRepository())`.
 - Register under the type the code looks up: `Get.put<TodoRepository>(fake)`,
@@ -236,6 +233,7 @@ test('onInit runs on put, onClose on delete', () {
 - `onReady()` runs one frame after `onInit()`. A plain `test()` draws no frames,
   so `onReady()` **never runs there**. Test it with `testWidgets` (it runs after
   the first `pumpWidget`), or move the logic into a method you call directly.
+  If the controller is closed before that first frame, `onReady()` is skipped.
 - Lazy registrations do not run `onInit()` until the first `Get.find`.
   `Get.isPrepared<T>()` is `true` until then.
 - Deleting a controller closes its state, so reading state values afterwards
@@ -414,12 +412,15 @@ testWidgets('search is debounced by 300 ms', (tester) async {
 });
 ```
 
-> A `debounce`/`interval` timer still pending at the end of a `testWidgets`
-> body fails the test with *"A Timer is still pending even after the widget tree
-> was disposed"*. That check runs **before** `tearDown`, so cleaning up in
-> `tearDown` is too late. Either let the timer fire (`pump` past its duration),
-> or unmount the scope / `Get.delete` the controller (whose `onClose()` disposes
-> the worker) inside the test body.
+> **Known issue — always let debounce/interval timers run out.** Disposing a
+> `debounce` or `interval` worker cancels its subscription but **not** a timer
+> that is already running, so the callback can still fire after `dispose()` /
+> `onClose()`. A timer still pending at the end of a `testWidgets` body fails
+> the test with *"A Timer is still pending even after the widget tree was
+> disposed"* — even if you unmounted the scope or called `Get.delete`, and that
+> check runs before `tearDown`. Before the test ends, `pump` past the worker's
+> delay (or `async.elapse` past it with `fake_async`). In production code, guard
+> the callback with `if (isClosed) return;`.
 
 Outside widget tests, use the [`fake_async`](https://pub.dev/packages/fake_async)
 package (add it to `dev_dependencies`):
@@ -628,10 +629,7 @@ void main() {
     Get.put<TodoRepository>(repo);
   });
 
-  tearDown(() {
-    Get.deleteAll(force: true);
-    Get.reset();
-  });
+  tearDown(Get.reset); // closes every controller, then clears the container
 
   group('TodoController', () {
     late TodoController c;
@@ -701,14 +699,13 @@ void main() {
 
 | Symptom | Cause | Fix |
 | ------- | ----- | --- |
-| A test passes alone, fails in the suite | Registrations leak between tests | `tearDown(() { Get.deleteAll(force: true); Get.reset(); })` |
-| `onClose()` never ran | Teardown used only `Get.reset()` | Add `Get.deleteAll(force: true)` |
+| A test passes alone, fails in the suite | Registrations leak between tests | `tearDown(Get.reset)` |
 | Fake is ignored | Real implementation registered first, `put` does not overwrite | Register the fake earlier, or `Get.replace` |
 | `Get.find<Repo>()` throws with a fake registered | Registered as the concrete type | `Get.put<Repo>(FakeRepo())` |
 | `onReady()` logic not running | Plain `test()` draws no frames | `testWidgets`, or call the method directly |
 | Worker callback "didn't fire" | Stream delivery is async | `await Future<void>.delayed(Duration.zero)` |
 | UI didn't change after a write | No frame pumped | `await tester.pump()` |
-| "A Timer is still pending" | Debounce/interval timer outstanding at test end | Pump past it or dispose the controller in the test body |
+| "A Timer is still pending" | Debounce/interval timer outstanding at test end (disposing the worker does not cancel it) | `pump` past the delay before the test ends |
 | Captured list events all equal | Rx collections emit the same object | Count notifications or copy in the listener |
 | `ObxError` in a widget test | `Obx`/`Obl` read nothing reactive | Read the `Rx` (via its getter) inside the builder |
 | Cannot set up state in a test | `_state` is private | Constructor parameters, or a fake that returns the data |
@@ -716,10 +713,10 @@ void main() {
 ## Checklist
 
 - [ ] `TestWidgetsFlutterBinding.ensureInitialized()` at the top of `main()`.
-- [ ] Teardown deletes (`deleteAll(force: true)`) and resets (`reset()`).
+- [ ] `tearDown(Get.reset)` in every file that registers anything.
 - [ ] Fakes registered under the abstract type, before the controller.
 - [ ] Async controller methods return `Future`s.
 - [ ] Every controller method that changes state has a unit test.
 - [ ] Each screen has a widget test for its main interaction and one for
       disposal on unmount.
-- [ ] Workers with timers are tested with fake time and disposed in the test body.
+- [ ] Workers with timers are tested with fake time, pumped past their delay before the test ends.

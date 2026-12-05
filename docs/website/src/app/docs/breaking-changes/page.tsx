@@ -235,7 +235,7 @@ final _a = 8.obs..debugLabel = 'CounterState.a';`}</CodeBlock>
 
       <PageNav
         prev={{ title: "Migrating from GetX", href: "/docs/migration" }}
-        next={{ title: "API Reference", href: "/docs/api-reference" }}
+        next={{ title: "Guide for AI Agents", href: "/docs/agents" }}
       />
     </>
   );

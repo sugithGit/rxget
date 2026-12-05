@@ -106,7 +106,9 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
           <li>The value is read outside the builder.</li>
           <li>
             An object field was mutated rather than <code>.value</code> being
-            assigned — call <code>refresh()</code>.
+            assigned — call <code>refresh()</code>, or mutate through{" "}
+            <code>rx.update((m) =&gt; m!..field = x)</code>, which always
+            notifies.
           </li>
           <li>
             The written value is <code>==</code> the current one, so nothing was

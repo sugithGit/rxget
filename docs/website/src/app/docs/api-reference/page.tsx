@@ -152,7 +152,7 @@ export default function ApiReferencePage() {
         href="/docs/internals/list-notifier"
         rows={[
           ["ListNotifier", "Single listeners plus id groups."],
-          ["ListNotifierSingle / ListNotifierGroup", "One behaviour each."],
+          ["ListNotifierSingle", "Single listeners only — the base of every Rx."],
           [
             "ListNotifierSingleMixin",
             "addListener returning a Disposer, refresh, dispose.",
@@ -199,7 +199,7 @@ export default function ApiReferencePage() {
       />
 
       <PageNav
-        prev={{ title: "Breaking Changes", href: "/docs/breaking-changes" }}
+        prev={{ title: "Guide for AI Agents", href: "/docs/agents" }}
         next={{ title: "FAQ", href: "/docs/faq" }}
       />
     </>

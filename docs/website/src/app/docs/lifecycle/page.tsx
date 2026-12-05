@@ -96,7 +96,10 @@ void onInit() {
       <p>
         Runs one frame after <code>onInit</code>, via{" "}
         <code>addPostFrameCallback</code>. By the time it fires the first frame
-        has been built, so the element tree is available.
+        has been built, so the element tree is available. If the controller
+        was deleted before that frame (a page popped straight away),{" "}
+        <code>onReady()</code> is skipped, so it never runs after{" "}
+        <code>onClose()</code>.
       </p>
 
       <CodeBlock>{`@override

@@ -8,7 +8,7 @@ rxget has a single, global, context-free container reached through `Get`, plus
   - [Lazy vs eager](#lazy-vs-eager)
   - [Several dependencies, and dependencies between them](#several-dependencies-and-dependencies-between-them)
   - [Ownership: nested and repeated scopes](#ownership-nested-and-repeated-scopes)
-  - [Known caveat: rebuilding the parent](#known-caveat-rebuilding-the-parent)
+  - [Changing the dependencies](#changing-the-dependencies)
 - [The container API](#the-container-api)
   - [Registering](#registering)
   - [Finding](#finding)
@@ -64,9 +64,14 @@ class ProfileView extends StatelessWidget {
 }
 ```
 
-- `GetInWidget.initState` calls `register()` on each `GetIn`, in list order.
-- `GetInWidget.dispose` calls `dispose()` on each `GetIn`, which runs
-  `Get.delete<T>()` → the controller's `onClose()` → `state.onClose()`.
+- `GetInWidget.initState` captures the `dependencies` list and calls
+  `register()` on each `GetIn`, in list order.
+- `GetInWidget.dispose` calls `dispose()` on exactly those captured `GetIn`s, in
+  **reverse** order (a dependency is usually built from the ones before it, so
+  it is closed first). Each runs `Get.delete<T>()` → the controller's
+  `onClose()` → `state.onClose()`.
+- Parent rebuilds are safe: the captured objects are what gets disposed, so the
+  `GetIn(...)` objects created again in a rebuilt `build` method are ignored.
 - `GetIn<T>(builder, {bool lazy = true, String? tag})`. The builder is a
   **factory**: it must create a new instance each time it is called.
 - Write the type argument (`GetIn<ProfileController>(...)`) or rely on inference
@@ -120,35 +125,30 @@ the page underneath.
 To provide a *second* instance of the same type in a nested scope, use a
 [tag](#tags).
 
-### Known caveat: rebuilding the parent
+### Changing the dependencies
 
-`GetInWidget.dispose` iterates the `GetIn` objects of the **current** widget.
-If the widget that builds `GetInWidget` rebuilds, the new `GetInWidget` carries
-new `GetIn` objects that did not perform the registration — and the dependency
-is not deleted when the scope finally unmounts.
+Dependencies are registered once, when `GetInWidget` mounts. In debug builds,
+rebuilding it with a **different** dependency list (a different type, tag or
+`lazy` flag, or a different number of entries) fails an assertion:
 
-Keep `GetInWidget` where its parent does not rebuild — typically as the root of
-a page widget whose `build` reads nothing that changes — or keep the list in a
-`State` so the same `GetIn` objects survive rebuilds:
-
-```dart
-class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key});
-  @override
-  State<ProfilePage> createState() => _ProfilePageState();
-}
-
-class _ProfilePageState extends State<ProfilePage> {
-  final _deps = <GetInBase>[GetIn<ProfileController>(() => ProfileController())];
-
-  @override
-  Widget build(BuildContext context) =>
-      GetInWidget(dependencies: _deps, child: const ProfileView());
-}
+```
+GetInWidget.dependencies changed after the widget was mounted. ...
+give the GetInWidget a new Key so it is recreated.
 ```
 
-With `flutter_hooks`, [`useGetIn`](../../../hooks_rxget/README.md) avoids the
-issue because the hook keeps the first `GetIn` it was given.
+To swap what a subtree gets, give `GetInWidget` a new `Key`. The old scope
+unmounts (closing what it registered) and a new one mounts:
+
+```dart
+GetInWidget(
+  key: ValueKey(userId),
+  dependencies: [GetIn<ProfileController>(() => ProfileController(userId))],
+  child: const ProfileView(),
+)
+```
+
+Rebuilding with an equivalent list — the same types, tags and `lazy` flags, as
+you get when the parent's `build` runs again — is fine.
 
 ## The container API
 
@@ -161,8 +161,9 @@ S put<S>(S dependency, {String? tag, bool permanent = false});
 ```
 Registers an already-built instance and returns it. Controllers are started
 (`onInit`) immediately, because `put` calls `find`.
-**If `S` (+ tag) is already registered, `put` does nothing and returns the
-existing instance.** Use `replace` to swap one.
+**If `S` (+ tag) is already registered, `put` keeps and returns the existing
+instance** (and logs that the new one was ignored, in debug). Use `replace` to
+swap one.
 
 ```dart
 void lazyPut<S>(S Function() builder, {String? tag, bool? fenix, bool permanent = false});
@@ -189,8 +190,8 @@ S find<S>({String? tag});        // throws if not registered
 S? findOrNull<S>({String? tag}); // null if not registered
 ```
 
-`find` throws `'"S" not found. You need to call "Get.put(S())" or "Get.lazyPut(()=>S())"'`
-when nothing is registered. A lazy registration is built on its first `find`.
+`find` throws an error explaining how to register `S` (`Get.put` /
+`Get.lazyPut` / `GetInWidget`) when nothing is registered. A lazy registration is built on its first `find`.
 
 ### Removing and replacing
 
@@ -220,6 +221,9 @@ void reloadAll({bool force = false});
 Close the current instance and keep the registration, so the next `find`
 builds a fresh one. Permanent instances need `force: true`.
 
+The string `key:` parameter on `delete` and `reload` is deprecated — identify
+the registration with the type argument and `tag`.
+
 ```dart
 void markAsDirty<S>({String? tag});
 ```
@@ -227,12 +231,13 @@ Lets the next `put`/`lazyPut` of the same key replace the existing registration
 (non-permanent only).
 
 ```dart
-bool resetInstance({bool clearRouteBindings = true});
-void reset({bool clearRouteBindings = true}); // same thing
+bool resetInstance();
+void reset(); // same thing
 ```
-Empties the container **without** calling `onClose()` on anything. Intended for
-test teardown. If you need disposal to run, call `Get.deleteAll(force: true)`
-first. `clearRouteBindings` is ignored (rxget has no routes).
+Calls `onClose()` on every lifecycle instance that was created — **including
+permanent ones**, newest first — then empties the container. Intended for test
+teardown (`tearDown(Get.reset)`) and for full app resets such as sign-out.
+The `clearRouteBindings` parameter is deprecated and has no effect.
 
 ### Inspecting
 
@@ -245,7 +250,9 @@ InstanceInfo getInstanceInfo<S>({String? tag});
 
 ## Tags
 
-A tag is part of the key, so the same type can be registered more than once:
+Registrations are keyed by the `(Type, tag)` pair, so the same type can be
+registered more than once under different tags (and a tag can never collide
+with another type's name):
 
 ```dart
 GetInWidget(

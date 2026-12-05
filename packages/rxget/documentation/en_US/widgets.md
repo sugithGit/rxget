@@ -168,9 +168,11 @@ GetInWidget(
 )
 ```
 
-Registers each `GetIn` in `initState`, deletes the ones it registered in
-`dispose`, and returns `child`. Full details — lazy vs eager, ownership,
-tags, and the parent-rebuild caveat — are in
+Registers each `GetIn` once in `initState`, deletes the ones it registered in
+`dispose` (in reverse order), and returns `child`. Parent rebuilds are safe;
+changing the dependency list of a mounted `GetInWidget` asserts in debug —
+give it a new `Key` instead. Full details — lazy vs eager, ownership, tags,
+swapping dependencies — are in
 [dependency_management.md](dependency_management.md#scoped-registration-getinwidget-and-getin).
 
 ## Resolving a controller in a widget

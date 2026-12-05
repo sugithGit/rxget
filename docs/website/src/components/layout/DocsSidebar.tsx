@@ -59,6 +59,7 @@ export const docsConfig: SidebarSection[] = [
       { title: "Code Generation", href: "/docs/codegen" },
       { title: "Lint Rules", href: "/docs/lint" },
       { title: "Hooks", href: "/docs/hooks" },
+      { title: "Testing", href: "/docs/testing" },
     ],
   },
   {
@@ -84,6 +85,10 @@ export const docsConfig: SidebarSection[] = [
       { title: "Migrating from GetX", href: "/docs/migration" },
       { title: "Breaking Changes", href: "/docs/breaking-changes" },
     ],
+  },
+  {
+    title: "For AI Agents",
+    items: [{ title: "Guide for AI Agents", href: "/docs/agents" }],
   },
   {
     title: "Resources",

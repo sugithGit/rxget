@@ -352,12 +352,9 @@ Keep `Get.put(..., permanent: true)` for true app-wide services.
 
 - Tests can read `controller.state.x` but cannot write `state._x` — drive state
   through controller methods, constructor parameters or fakes.
-- Replace `Get.testMode = true` (not present) and `Get.reset()` teardown with:
+- Drop `Get.testMode = true` (not present). Tear down with:
   ```dart
-  tearDown(() {
-    Get.deleteAll(force: true); // runs onClose()
-    Get.reset();
-  });
+  tearDown(Get.reset); // closes every created controller, then clears
   ```
 - Tests that asserted on `Get.snackbar` / navigation now assert on state (unit)
   or on `find.byType(SnackBar)` (widget).
@@ -395,7 +392,7 @@ See the [rxget_lint README](../../../rxget_lint/README.md).
 | `onInit`, `onReady`, `onClose`, `initialized`, `isClosed` | same |
 | `GetxController` | now `GetxController<_PrivateState>` |
 | `RxController` | same (lifecycle only) |
-| `Get.reset()` | exists — in rxget it clears the registry **without** calling `onClose()` |
+| `Get.reset()` | exists — calls `onClose()` on every created instance (permanent included), then clears the registry; `clearRouteBindings` is deprecated |
 
 ### Changed or replaced
 
@@ -450,5 +447,5 @@ Steps 1–2 are the expensive ones. Budget them honestly before you start.
 - [ ] Views read `controller.state.x` (no `.value`, no writes).
 - [ ] Screen controllers are provided by `GetInWidget`; app services are `permanent`.
 - [ ] No `GetView`, `GetX<T>`, `ObxValue`, `StateMixin`, `Bindings`, `putAsync`, `Get.create`.
-- [ ] Tests tear down with `Get.deleteAll(force: true); Get.reset();`.
+- [ ] Tests tear down with `tearDown(Get.reset)`.
 - [ ] `rxget_lint` enabled; no warnings.

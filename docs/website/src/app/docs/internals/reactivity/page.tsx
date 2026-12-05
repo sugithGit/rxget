@@ -323,7 +323,7 @@ int get hashCode => value.hashCode;   // delegates to the value`}</CodeBlock>
       </p>
 
       <PageNav
-        prev={{ title: "Hooks", href: "/docs/hooks" }}
+        prev={{ title: "Testing", href: "/docs/testing" }}
         next={{ title: "ListNotifier", href: "/docs/internals/list-notifier" }}
       />
     </>

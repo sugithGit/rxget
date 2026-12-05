@@ -303,6 +303,46 @@ class CounterView extends StatelessWidget {
         does for <code>flutter_hooks</code>.
       </p>
 
+      <h2>Dependencies are fixed at mount</h2>
+      <p>
+        <code>GetInWidget</code> registers its list once, in{" "}
+        <code>initState</code>, and keeps that exact list. When it unmounts, it
+        disposes those same objects in <strong>reverse</strong> order, so a
+        dependency is closed before the ones it was built from. Rebuilding the
+        parent cannot leak or orphan a registration, even when every rebuild
+        creates new <code>GetIn</code> objects.
+      </p>
+      <p>
+        Changing <em>what</em> is in the list after mount (a different type,
+        tag or <code>lazy</code> flag) triggers a debug assertion, because
+        nothing would register the new entries. Changing only the{" "}
+        <em>arguments</em> a builder closes over is not detected at all: the
+        first instance simply stays. In both cases, give the widget a new{" "}
+        <code>Key</code> so it is recreated:
+      </p>
+      <CodeBlock>{`GetInWidget(
+  key: ValueKey(userId),   // new user -> new scope -> new controller
+  dependencies: [
+    GetIn<ProfileController>(() => ProfileController(userId)),
+  ],
+  child: const ProfileView(),
+)`}</CodeBlock>
+
+      <Callout variant="warning" title="GetBuilder inside a lazy scope">
+        <p>
+          If a <code>GetBuilder&lt;T&gt;</code> is the <em>first</em> thing to
+          resolve a lazily registered <code>GetIn&lt;T&gt;</code>, it treats
+          itself as the creator, and with the default{" "}
+          <code>autoRemove: true</code> it deletes the controller when the{" "}
+          <code>GetBuilder</code> unmounts, even though the{" "}
+          <code>GetInWidget</code> is still alive. Use{" "}
+          <code>GetIn&lt;T&gt;(…, lazy: false)</code>, pass{" "}
+          <code>autoRemove: false</code> to the <code>GetBuilder</code>, or
+          resolve the controller with <code>Get.find</code> before the{" "}
+          <code>GetBuilder</code> builds.
+        </p>
+      </Callout>
+
       <h2>GetInWidget or Get.put?</h2>
 
       <div className="not-prose my-6 overflow-x-auto">

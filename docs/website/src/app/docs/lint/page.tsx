@@ -14,26 +14,28 @@ export default function LintPage() {
       <h1>Lint Rules</h1>
       <p className="lead">
         <code>rxget_lint</code> is an analyzer plugin that enforces rxget&apos;s
-        architecture rules in the editor. Three rules, one with a quick fix.
+        architecture rules in the editor. Three rules, two with quick fixes.
       </p>
 
       <h2>Setup</h2>
-
-      <CodeBlock language="yaml" title="pubspec.yaml">{`dev_dependencies:
-  rxget_lint: ^0.0.1`}</CodeBlock>
+      <p>
+        <code>rxget_lint</code> is an analyzer plugin of the kind introduced in{" "}
+        <strong>Dart 3.10</strong>. It is not published on pub.dev yet, so
+        clone the rxget repository and point <code>analysis_options.yaml</code>{" "}
+        at the package folder. Plugins are configured only there; do not add{" "}
+        <code>rxget_lint</code> to <code>pubspec.yaml</code>.
+      </p>
 
       <CodeBlock language="yaml" title="analysis_options.yaml">{`plugins:
   rxget_lint:
-    path: rxget_lint
-
-diagnostics:
-  getx_state_must_be_private: error
-  avoid_public_rx_declaration: error
-  avoid_rx_outside_getx_state: warning`}</CodeBlock>
+    path: /absolute/path/to/rxget/packages/rxget_lint`}</CodeBlock>
 
       <p>
-        Restart the analysis server after adding the plugin. In VS Code:{" "}
-        <em>Dart: Restart Analysis Server</em>.
+        Restart the analysis server after adding the plugin, or after any
+        change to the <code>plugins</code> section. In VS Code:{" "}
+        <em>Dart: Restart Analysis Server</em>. The rules also run in{" "}
+        <code>dart analyze</code> and <code>flutter analyze</code>, so CI
+        enforces them too.
       </p>
 
       <h2>getx_state_must_be_private</h2>
@@ -58,6 +60,13 @@ class _CounterState extends GetxState {
   @override
   void onClose() => _count.close();
 }`}</CodeBlock>
+
+      <Callout variant="tip" title="Quick fix">
+        <p>
+          The rule registers <code>MakeGetxStatePrivate</code>, so the editor
+          offers to add the leading underscore to the class name.
+        </p>
+      </Callout>
 
       <p>
         <strong>Why:</strong> a public state class can be imported by a view,
@@ -165,24 +174,24 @@ class _ProfileState extends GetxState {
         <code>final RxInt x = someFactory();</code>.
       </p>
 
-      <h2>Severity</h2>
-
-      <CodeBlock language="yaml">{`diagnostics:
-  getx_state_must_be_private: error     # break the build
-  avoid_public_rx_declaration: error
-  avoid_rx_outside_getx_state: info     # advisory while migrating`}</CodeBlock>
-
+      <h2>Turning rules on and off</h2>
       <p>
-        Valid severities are <code>error</code>, <code>warning</code>,{" "}
-        <code>info</code> and <code>ignore</code>.
+        All three rules are <em>warnings</em>, and plugin warnings are
+        enabled by default. Turn one off under the plugin&apos;s{" "}
+        <code>diagnostics</code> key:
       </p>
+      <CodeBlock language="yaml" title="analysis_options.yaml">{`plugins:
+  rxget_lint:
+    path: /absolute/path/to/rxget/packages/rxget_lint
+    diagnostics:
+      avoid_rx_outside_getx_state: false   # e.g. while a migration is in progress`}</CodeBlock>
 
       <h3>Suppressing one occurrence</h3>
-
-      <CodeBlock>{`// ignore: avoid_rx_outside_getx_state
+      <p>Plugin diagnostics are suppressed with the plugin name as a prefix:</p>
+      <CodeBlock>{`// ignore: rxget_lint/avoid_rx_outside_getx_state
 final _legacyFlag = false.obs;
 
-// ignore_for_file: avoid_public_rx_declaration`}</CodeBlock>
+// ignore_for_file: rxget_lint/avoid_public_rx_declaration`}</CodeBlock>
 
       <Callout variant="warning" title="Suppression is a note to yourself">
         <p>
@@ -195,7 +204,9 @@ final _legacyFlag = false.obs;
 
       <h2>Adopting on an existing codebase</h2>
       <ol>
-        <li>Add the plugin with all three rules at <code>info</code>.</li>
+        <li>
+          Add the plugin with <code>avoid_rx_outside_getx_state: false</code>.
+        </li>
         <li>
           Run <code>dart analyze</code> to see the size of the problem.
         </li>
@@ -205,14 +216,29 @@ final _legacyFlag = false.obs;
           This is forced anyway by the runtime assertion.
         </li>
         <li>
-          Apply the quick fix for <code>avoid_public_rx_declaration</code> and
-          add the public getters.
+          Apply the quick fixes for <code>getx_state_must_be_private</code>{" "}
+          and <code>avoid_public_rx_declaration</code>, then add the public
+          getters. The fixes rename the declaration only, so update its uses.
         </li>
         <li>
-          Move stray <code>.obs</code> fields into their state classes.
+          Move stray <code>.obs</code> fields into their state classes, then
+          remove the <code>false</code> override.
         </li>
-        <li>Raise the severities to <code>error</code>.</li>
       </ol>
+
+      <h2>Limits</h2>
+      <ul>
+        <li>
+          <code>avoid_rx_outside_getx_state</code> checks fields declared in
+          classes. Top-level and local reactive variables are not reported, so
+          review those by hand.
+        </li>
+        <li>
+          Severity cannot be raised to <code>error</code>. The analyzer plugin
+          system only lets you turn a rule on or off, so fail CI on warnings
+          (<code>flutter analyze</code> exits non-zero on warnings by default).
+        </li>
+      </ul>
 
       <PageNav
         prev={{ title: "Code Generation", href: "/docs/codegen" }}

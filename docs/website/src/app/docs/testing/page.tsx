@@ -89,23 +89,18 @@ import 'package:my_app/counter/counter_controller.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  tearDown(() {
-    Get.deleteAll(force: true); // runs onClose() on everything still registered
-    Get.reset();                // then empties the container
-  });
+  tearDown(Get.reset); // closes every controller, then empties the container
 
   // tests…
 }`}</CodeBlock>
 
-      <Callout variant="warning" title="Get.reset() does not call onClose()">
+      <Callout variant="note" title="What Get.reset() does">
         <p>
           <code>Get.reset()</code> (an alias of{" "}
-          <code>Get.resetInstance()</code>) clears the registry and nothing
-          else. Controllers in it are dropped without their{" "}
-          <code>onClose()</code> running, so their <code>Rx</code> variables
-          and workers are never closed. That is fine for isolation, but if a
-          test asserts on disposal — or a controller holds a timer or stream —
-          call <code>Get.deleteAll(force: true)</code> first, as above.
+          <code>Get.resetInstance()</code>) calls <code>onClose()</code> on
+          every controller that was created, permanent ones included, most
+          recently registered first. Then it empties the registry. State,
+          workers and streams are released between tests, not just forgotten.
         </p>
       </Callout>
 
@@ -301,7 +296,7 @@ test('load: failure surfaces as state', () async {
             <Row
               a="onClose()"
               b="Get.delete, deleteAll, GetInWidget unmount, onDelete()"
-              c="Synchronously. Not on Get.reset()."
+              c="Synchronously, including on Get.reset()."
             />
           </tbody>
         </table>
@@ -423,7 +418,7 @@ test('autosave is debounced', () {
     async.elapse(const Duration(milliseconds: 1));
     expect(repo.saved, [3]);                   // only the last value
 
-    Get.delete<CounterController>();           // disposes the worker
+    Get.delete<CounterController>();
   });
 });`}</CodeBlock>
       <p>
@@ -447,7 +442,7 @@ test('autosave is debounced', () {
 
   expect(find.text('count: 1'), findsOneWidget);
 
-  Get.delete<CounterController>();             // cancels the autosave timer — see below
+  await tester.pump(const Duration(milliseconds: 500)); // let the autosave timer finish — see below
 });`}</CodeBlock>
 
       <Callout variant="danger" title="Pending timers fail widget tests — tearDown is too late">
@@ -455,11 +450,12 @@ test('autosave is debounced', () {
           <code>increment()</code> starts the 500&nbsp;ms autosave{" "}
           <code>debounce</code>. <code>testWidgets</code> checks for pending
           timers when the test body returns, <em>before</em>{" "}
-          <code>tearDown</code> runs — so a controller with a live{" "}
-          <code>debounce</code> or <code>interval</code> fails the test with
-          &ldquo;A Timer is still pending&rdquo; even though teardown would
-          have disposed it. Delete the controller (or unmount its{" "}
-          <code>GetInWidget</code>) inside the test, or pump past the delay.
+          <code>tearDown</code> runs. Disposing a <code>debounce</code> or{" "}
+          <code>interval</code> worker cancels its subscription but not a timer
+          already counting down (a known issue), so even{" "}
+          <code>Get.delete</code> leaves it pending. The test then fails with
+          &ldquo;A Timer is still pending&rdquo;. Pump past the delay before
+          the test ends.
         </p>
       </Callout>
 
@@ -651,7 +647,7 @@ test('autosave is debounced', () {
             <Row
               a="State from a previous test"
               b="Global container not cleared, or put() kept the old instance."
-              c="tearDown: Get.deleteAll(force: true); Get.reset();"
+              c="tearDown(Get.reset), and Get.replace to swap a registered fake."
             />
             <Row
               a="ObxError"
@@ -665,8 +661,8 @@ test('autosave is debounced', () {
             />
             <Row
               a="A pending timer was still active"
-              b="A debounce/interval worker outlived the test body. tearDown runs after this check."
-              c="Get.delete the controller (or unmount its scope) inside the test, or pump past the delay."
+              b="A debounce/interval timer was still running. Disposing the worker does not cancel it, and tearDown runs after this check."
+              c="await tester.pump(<the delay>) before the test ends."
             />
           </tbody>
         </table>
@@ -684,9 +680,10 @@ test('autosave is debounced', () {
         </li>
         <li>Fakes are registered by abstract type; nothing hits the network.</li>
         <li>
-          <code>tearDown</code> runs <code>Get.deleteAll(force: true)</code> and{" "}
-          <code>Get.reset()</code>.
+          <code>tearDown(Get.reset)</code> is in every test file that touches
+          the container.
         </li>
+        <li>Widget tests pump past every debounce/interval delay they start.</li>
       </ul>
 
       <PageNav

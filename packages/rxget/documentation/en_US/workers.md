@@ -65,6 +65,7 @@ class SearchController extends GetxController<_SearchState> {
   void onQueryChanged(String q) => state._query.value = q;
 
   Future<void> _search(String q) async {
+    if (isClosed) return; // see "Known issue: pending timers"
     final r = await _api.search(q);
     if (!isClosed) state._results.assignAll(r);
   }
@@ -80,9 +81,23 @@ class SearchController extends GetxController<_SearchState> {
 `Worker.dispose()` (or calling the worker: `worker()`) cancels it; `disposed`
 tells you whether it already was. `Workers([...]).dispose()` disposes a group.
 
-Closing the observed value also ends its stream, but dispose workers explicitly
-anyway — `debounce` and `interval` may hold a pending timer that would still
-fire.
+Closing the observed value also ends its stream, but dispose workers
+explicitly anyway, so they stop listening as early as possible. Disposing a
+worker does not stop other subscribers: a later `listen` or `ever` on the same
+value keeps receiving events.
+
+## Known issue: pending timers
+
+Disposing a `debounce` or `interval` worker cancels its subscription but **not
+a timer that is already running**. If a change arrived less than `time` before
+`dispose()` (or before the controller's `onClose()`), the callback still fires
+once, after disposal.
+
+- In production, start the callback with `if (isClosed) return;` (as above),
+  so it does nothing on a closed controller.
+- In widget tests, `pump` past the delay before the test ends; otherwise Flutter
+  fails the test with *"A Timer is still pending"*, even after `Get.delete`.
+  See [testing.md](testing.md#debounce-and-interval-with-fake-time).
 
 ## Timing
 
