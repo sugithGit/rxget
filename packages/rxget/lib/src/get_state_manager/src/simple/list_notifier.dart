@@ -194,8 +194,12 @@ DiagnosticsNode _debugStackNode(String name, StackTrace stack) {
 class ListNotifier extends Listenable
     with ListNotifierSingleMixin, ListNotifierGroupMixin {}
 
-/// A Notifier with single listeners
-class ListNotifierSingle = ListNotifier with ListNotifierSingleMixin;
+/// A Notifier with single listeners only.
+///
+/// This is the base of every reactive variable, so it deliberately does not
+/// carry the grouped-listener machinery of [ListNotifier] (which only
+/// `GetxController.update([ids])` needs).
+class ListNotifierSingle = Listenable with ListNotifierSingleMixin;
 
 /// This mixin add to Listenable the addListener, removerListener and
 /// containsListener implementation
@@ -218,9 +222,6 @@ mixin ListNotifierSingleMixin on Listenable {
 
   /// Where [dispose] was called. Captured in debug mode only.
   StackTrace? _debugDisposeStack;
-
-  // final int _version = 0;
-  // final int _microtaskVersion = 0;
 
   /// Registers a [listener] and returns a [Disposer] to unregister it.
   @override
@@ -332,8 +333,9 @@ mixin ListNotifierSingleMixin on Listenable {
 /// A mixin that adds grouped listener support identified by [Object] keys.
 ///
 /// Each group maintains its own [ListNotifierSingleMixin] so listeners
-/// can be notified independently.
-mixin ListNotifierGroupMixin on Listenable {
+/// can be notified independently. Its [dispose] also disposes the single
+/// listeners, so a [ListNotifier] is fully released by one call.
+mixin ListNotifierGroupMixin on ListNotifierSingleMixin {
   /// Allocated on first use. Most controllers only ever call `update()` with
   /// no ids, and every [ListNotifier] mixes this in, so an eagerly created
   /// [HashMap] is a per-controller allocation that usually stays empty.
@@ -345,17 +347,6 @@ mixin ListNotifierGroupMixin on Listenable {
 
   /// Where [dispose] was called. Captured in debug mode only.
   StackTrace? _debugGroupDisposeStack;
-
-  /// Where this object was created, borrowed from [ListNotifierSingleMixin]
-  /// when it is present. Capturing a second trace here would double the cost
-  /// of creating a [ListNotifier] in debug mode for the same information.
-  StackTrace? get _debugGroupCreationStack {
-    final Object self = this;
-    if (self is ListNotifierSingleMixin) {
-      return self._debugCreationStack;
-    }
-    return null;
-  }
 
   /// The group map, creating it on first use.
   HashMap<Object?, ListNotifierSingleMixin> get _groupIds =>
@@ -400,7 +391,8 @@ mixin ListNotifierGroupMixin on Listenable {
         throw debugRxUseAfterCloseError(
           type: '$runtimeType',
           member: member,
-          creationStack: _debugGroupCreationStack,
+          label: debugLabel,
+          creationStack: _debugCreationStack,
           disposeStack: _debugGroupDisposeStack,
         );
       }
@@ -418,7 +410,8 @@ mixin ListNotifierGroupMixin on Listenable {
     _updatersGroupIds?[id]?.removeListener(listener);
   }
 
-  /// Disposes all listener groups and marks this mixin as disposed.
+  /// Disposes all listener groups, then the single listeners.
+  @override
   @mustCallSuper
   void dispose() {
     assert(
@@ -429,15 +422,22 @@ mixin ListNotifierGroupMixin on Listenable {
     _groupDisposed = true;
     _updatersGroupIds?.forEach((key, value) => value.dispose());
     _updatersGroupIds = null;
+    super.dispose();
   }
 
   /// Adds a [listener] to the group identified by [key].
   ///
   /// Creates the group if it doesn't exist. Returns a [Disposer].
   Disposer addListenerId(Object? key, GetStateUpdate listener) {
-    return _groupIds.putIfAbsent(key, ListNotifierSingle.new).addListener(
-      listener,
+    assert(
+      _debugAssertGroupNotDisposed('addListenerId'),
+      'ListNotifier was disposed',
     );
+    return _groupIds
+        .putIfAbsent(key, ListNotifierSingle.new)
+        .addListener(
+          listener,
+        );
   }
 
   /// To dispose an [id] from future updates(), this ids are registered
@@ -479,6 +479,17 @@ class Notifier {
     if (!data.observed.add(updaters)) {
       return;
     }
+    // Already subscribed during the previous pass: skip the linear scan of
+    // the listener list. This is the common case for every rebuild after the
+    // first, and the scan grows with the number of widgets observing the
+    // same variable. A disposed notifier falls through so that observing it
+    // still reports the use-after-close error.
+    final previous = data.previous;
+    if (previous != null &&
+        previous.contains(updaters) &&
+        !updaters.isDisposed) {
+      return;
+    }
     final listener = data.updater;
     if (!updaters.containsListener(listener)) {
       updaters.addListener(listener);
@@ -494,7 +505,8 @@ class Notifier {
     _notifyData = data;
     try {
       final result = builder();
-      if (data.observed.isEmpty && data.disposers.isEmpty &&
+      if (data.observed.isEmpty &&
+          data.disposers.isEmpty &&
           data.throwException) {
         throw ObxError();
       }
@@ -555,6 +567,7 @@ class RxObserverScope {
           updater: updater,
           disposers: disposers,
           observed: current,
+          previous: previous,
           throwException: throwException,
         ),
         body,
@@ -597,6 +610,7 @@ class NotifyData {
     required this.updater,
     required this.disposers,
     required this.observed,
+    this.previous,
     this.throwException = true,
   });
 
@@ -610,6 +624,11 @@ class NotifyData {
   /// [Notifier.read]. [RxObserverScope] diffs it against the previous pass to
   /// release subscriptions that are no longer needed.
   final Set<ListNotifierSingleMixin> observed;
+
+  /// What the previous pass of the same scope observed, and is therefore
+  /// still subscribed to while this pass runs. Lets [Notifier.read] skip
+  /// re-checking those subscriptions.
+  final Set<ListNotifierSingleMixin>? previous;
 
   /// Whether to throw an [ObxError] if no reactive variables are tracked.
   final bool throwException;

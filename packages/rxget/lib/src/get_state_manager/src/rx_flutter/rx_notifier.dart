@@ -13,26 +13,51 @@ class GetListenable<T> extends ListNotifierSingle implements RxInterface<T> {
 
   StreamController<T>? _controller;
 
-  StreamController<T> get subject {
-    if (_controller == null) {
-      _controller = StreamController<T>.broadcast(
-        onCancel: addListener(_streamListener),
-      );
-      _controller?.add(_value);
+  /// Removes [_streamListener] while the stream has subscribers.
+  Disposer? _streamDisposer;
 
-      // TODO(user): report to controller dispose
-    }
-    return _controller!;
-  }
+  /// The broadcast controller behind [stream], [listen] and the workers.
+  ///
+  /// The bridge from notifications to stream events is only attached while
+  /// the stream has at least one subscriber, and is re-attached when a new
+  /// subscriber arrives after all previous ones cancelled. (Attaching it once
+  /// and detaching it on the first `onCancel` meant that after a worker was
+  /// disposed, every later `listen`/`ever` on the same variable got nothing.)
+  StreamController<T> get subject =>
+      _controller ??= StreamController<T>.broadcast(
+        onListen: () {
+          if (!isDisposed) {
+            _streamDisposer ??= addListener(_streamListener);
+          }
+        },
+        onCancel: () {
+          _streamDisposer?.call();
+          _streamDisposer = null;
+        },
+      );
 
   void _streamListener() {
     _controller?.add(_value);
   }
 
+  /// The current value without registering a read with an enclosing
+  /// `Obx`/`Obl`. Use it inside setters and comparisons so writing to a
+  /// variable never subscribes the widget that is building to it.
+  @protected
+  T get untrackedValue => _value;
+
+  /// Notifies listeners even if [newValue] equals the current value.
+  @protected
+  void setValueAndNotify(T newValue) {
+    _value = newValue;
+    refresh();
+  }
+
   @override
   @mustCallSuper
   void close() {
-    removeListener(_streamListener);
+    _streamDisposer?.call();
+    _streamDisposer = null;
     _controller?.close();
     dispose();
   }

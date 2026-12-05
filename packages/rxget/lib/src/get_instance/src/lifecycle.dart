@@ -20,7 +20,13 @@ mixin GetLifeCycleMixin {
   @protected
   @mustCallSuper
   void onInit() {
-    Engine.instance.addPostFrameCallback((_) => onReady());
+    // A controller deleted before the next frame (for example a page popped
+    // straight away) must not receive onReady() after onClose().
+    Engine.instance.addPostFrameCallback((_) {
+      if (!_isClosed) {
+        onReady();
+      }
+    });
   }
 
   /// Called 1 frame after onInit(). It is the perfect place to enter
@@ -49,7 +55,6 @@ mixin GetLifeCycleMixin {
   @mustCallSuper
   @nonVirtual
   void onStart() {
-    // _checkIfAlreadyConfigured();
     if (_initialized) {
       return;
     }
@@ -62,7 +67,10 @@ mixin GetLifeCycleMixin {
   /// Checks whether the controller has already been closed.
   bool get isClosed => _isClosed;
 
-  /// Called when the controller is removed from memory.\n  ///\n  /// Calls [onClose] and marks the controller as closed. Subsequent calls are ignored.
+  /// Called when the controller is removed from memory.
+  ///
+  /// Calls [onClose] and marks the controller as closed. Subsequent calls
+  /// are ignored.
   @mustCallSuper
   @nonVirtual
   void onDelete() {
@@ -72,12 +80,4 @@ mixin GetLifeCycleMixin {
     _isClosed = true;
     onClose();
   }
-
-  //   void _checkIfAlreadyConfigured() {
-  //     if (_initialized) {
-  //       throw """You can only call configureLifeCycle once.
-  // The proper place to insert it is in your class's constructor
-  // that inherits GetLifeCycle.""";
-  //     }
-  //   }
 }

@@ -1,29 +1,23 @@
 # hooks_rxget
 
-A flutter_hooks integration for the `rxget` state management package.
+[`flutter_hooks`](https://pub.dev/packages/flutter_hooks) integration for
+[rxget](https://pub.dev/packages/rxget): scope a controller to a `HookWidget`
+with one line.
 
-This package provides custom hooks to easily use `rxget` dependencies within `flutter_hooks` widgets.
+```dart
+final controller = useGetIn(GetIn<CounterController>(() => CounterController()));
+```
 
-## Features
-
-- `useGetIn<T>`: A hook to register and retrieve a `GetIn` dependency. It automatically handles registration (lazy or immediate) and disposal when the widget is unmounted.
-
-## Getting started
-
-Add dependencies to your `pubspec.yaml`:
+## Install
 
 ```yaml
 dependencies:
-  flutter_hooks: ^0.21.0
-  rxget: ^0.0.1
-  hooks_rxget: ^0.0.1
+  rxget: ^1.0.0
+  flutter_hooks: ^0.21.3+1
+  hooks_rxget: ^0.0.2
 ```
 
 ## Usage
-
-### Using `useGetIn`
-
-The `useGetIn` hook allows you to define a `GetIn` dependency configuration and use it within a `HookWidget` or `HookBuilder`.
 
 ```dart
 import 'package:flutter/material.dart';
@@ -31,52 +25,100 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_rxget/hooks_rxget.dart';
 import 'package:rxget/rxget.dart';
 
-// 1. Define your controller
-class MyController {
-  final count = 0.obs;
-  void increment() => count.value++;
+// counter_controller.dart
+class _CounterState extends GetxState {
+  final _count = 0.obs;
+  int get count => _count.value;
+
+  @override
+  void onClose() => _count.close();
 }
 
-class MyWidget extends HookWidget {
-  const MyWidget({super.key});
+class CounterController extends GetxController<_CounterState> {
+  @override
+  final state = _CounterState();
+
+  void increment() => state._count.value++;
+}
+
+// counter_page.dart
+class CounterPage extends HookWidget {
+  const CounterPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // 2. Register the dependency using the hook
-    // The dependency will be disposed when this widget is unmounted.
-    final controller = useGetIn<MyController>(
-      GetIn(() => MyController()),
+    final controller = useGetIn(
+      GetIn<CounterController>(() => CounterController()),
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('hooks_rxget example')),
+      body: Center(child: Obx(() => Text('${controller.state.count}'))),
       floatingActionButton: FloatingActionButton(
         onPressed: controller.increment,
         child: const Icon(Icons.add),
-      ),
-      body: Center(
-        // Use Obx from rxget to listen to changes
-        child: Obx(() => Text('Count: ${controller.count.value}')),
       ),
     );
   }
 }
 ```
 
-### Parameters
+## `useGetIn<T>(GetIn<T> getIn) → T`
 
-`useGetIn` accepts a `GetIn` object which configures the dependency:
+It does exactly what `GetInWidget` does for one dependency, tied to the hook's
+lifetime:
 
-- **builder**: A factory function that creates the dependency.
-- **lazy**: (Optional) If `true` (default), the dependency is created only when first accessed. If `false`, it is created immediately.
-- **tag**: (Optional) A string tag to distinguish multiple instances of the same type.
+| When | What happens |
+| ---- | ------------ |
+| First build (`initHook`) | `getIn.register()` — `Get.lazyPut` (default) or `Get.put` (`lazy: false`) unless `T` + tag is already registered |
+| Every build | returns `Get.find<T>(tag: getIn.tag)` (a lazy dependency is built on the first build) |
+| Widget unmounts (`dispose`) | `getIn.dispose()` — `Get.delete<T>(tag: …)`, running `onClose()`, **only if this hook registered it** |
+
+Consequences:
+
+- If an ancestor already provides `T` (same tag), the hook reuses it and never
+  deletes it.
+- The `GetIn` passed on the first build is kept; `GetIn` objects passed on later
+  builds are ignored. Creating `GetIn(...)` inline in `build` is therefore safe.
+- To have several instances of one type, give each a `tag`.
+
+### Parameters (on `GetIn`)
 
 ```dart
-final controller = useGetIn(
-  GetIn(
-    () => MyController(),
-    lazy: false,
-    tag: 'unique_tag',
-  ),
-);
+useGetIn(GetIn<ChatController>(
+  () => ChatController(roomId),
+  lazy: false,      // build immediately instead of on first find
+  tag: roomId,      // distinguish instances of the same type
+));
 ```
+
+- **builder** — factory returning a new instance.
+- **lazy** — default `true`.
+- **tag** — optional key suffix.
+
+Several dependencies: call `useGetIn` once per dependency, in dependency order.
+
+```dart
+final repo = useGetIn(GetIn<ChatRepository>(() => ChatRepository()));
+final chat = useGetIn(GetIn<ChatController>(() => ChatController(repo)));
+```
+
+## Testing
+
+```dart
+testWidgets('useGetIn registers and disposes', (tester) async {
+  await tester.pumpWidget(MaterialApp(
+    home: HookBuilder(builder: (context) {
+      final c = useGetIn(GetIn<CounterController>(() => CounterController()));
+      return Text('${c.state.count}');
+    }),
+  ));
+  expect(Get.isRegistered<CounterController>(), isTrue);
+
+  await tester.pumpWidget(const SizedBox());
+  expect(Get.isRegistered<CounterController>(), isFalse);
+});
+```
+
+Tear down the container between tests with
+`Get.deleteAll(force: true); Get.reset();`. See rxget's
+[testing guide](https://github.com/sugithGit/rxget/blob/master/packages/rxget/documentation/en_US/testing.md).

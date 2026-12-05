@@ -1,0 +1,5 @@
+# Tooling output that must never be committed
+.dart_tool/
+build/
+.DS_Store
+.fvm/

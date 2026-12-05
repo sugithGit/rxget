@@ -48,7 +48,7 @@ void main() {
 
       final message = _errorFrom(state.a.close).toStringDeep();
 
-      expect(message, contains('RxInt was used after being closed'));
+      expect(message, contains('RxInt was closed twice'));
       expect(message, contains('The RxInt was declared at:'));
       expect(message, contains('$_thisFile:8:'));
       expect(message, contains('$_thisFile:11:'));
@@ -63,7 +63,7 @@ void main() {
 
       expect(
         error.toStringDeep(),
-        contains('The RxInt "CounterState.a" was used after being closed'),
+        contains('The RxInt "CounterState.a" was closed twice'),
       );
     });
 

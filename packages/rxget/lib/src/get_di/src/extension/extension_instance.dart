@@ -51,11 +51,24 @@ extension ResetInstance on GetInterface {
   /// `clearFactory` clears the callbacks registered by [lazyPut]
   /// `clearRouteBindings` clears Instances associated with routes.
   ///
-  bool resetInstance({bool clearRouteBindings = true}) {
-    //  if (clearFactory) _factory.clear();
-    // deleteAll(force: true);
+  ///
+  /// Every instance that was already created and mixes in
+  /// [GetLifeCycleMixin] has its `onDelete()` (and therefore `onClose()`)
+  /// called before the registry is cleared, most recently registered first,
+  /// so workers, streams and Rx variables owned by those controllers are
+  /// released instead of leaking between tests.
+  bool resetInstance({
+    @Deprecated('Has no effect: rxget has no route bindings.')
+    bool clearRouteBindings = true,
+  }) {
+    final builders = Inst._singl.values.toList(growable: false).reversed;
     Inst._singl.clear();
-
+    for (final builder in builders) {
+      final instance = builder.dependency;
+      if (instance is GetLifeCycleMixin && !instance.isClosed) {
+        instance.onDelete();
+      }
+    }
     return true;
   }
 }
@@ -68,27 +81,12 @@ extension Inst on GetInterface {
   /// Shorthand for [find]. Allows calling `Get<MyClass>()` instead of `Get.find<MyClass>()`.
   T call<T>() => find<T>();
 
-  /// Holds references to every registered Instance when using
-  /// `Get.put()`
-  static final Map<String, _InstanceBuilderFactory> _singl = {};
-
-  /// Holds a reference to every registered callback when using
-  /// `Get.lazyPut()`
-  // static final Map<String, _Lazy> _factory = {};
-
-  // void injector<S>(
-  //   InjectorBuilderCallback<S> fn, {
-  //   String? tag,
-  //   bool fenix = false,
-  //   //  bool permanent = false,
-  // }) {
-  //   lazyPut(
-  //     () => fn(this),
-  //     tag: tag,
-  //     fenix: fenix,
-  //     // permanent: permanent,
-  //   );
-  // }
+  /// Every registration, keyed by `(Type, tag)`.
+  ///
+  /// A record key (rather than `"$Type$tag"`) means a lookup never builds a
+  /// string, and `Foo` tagged `"Bar"` can no longer collide with a type
+  /// called `FooBar`.
+  static final Map<_InstanceKey, _InstanceBuilderFactory> _singl = {};
 
   /// Registers an instance of type [S] into the dependency injection system.
   ///
@@ -100,6 +98,17 @@ extension Inst on GetInterface {
     String? tag,
     bool permanent = false,
   }) {
+    assert(() {
+      final existing = _singl[_getKey(S, tag)];
+      if (existing != null && !existing.isDirty) {
+        Get.log(
+          'Get.put<$S>(${tag == null ? '' : 'tag: "$tag"'}) was ignored because '
+          '"$S" is already registered; the existing instance is returned. '
+          'Use Get.replace<$S>() to swap it, or Get.delete<$S>() first.',
+        );
+      }
+      return true;
+    }(), 'put');
     _insert(
       isSingleton: true,
       name: tag,
@@ -214,18 +223,14 @@ extension Inst on GetInterface {
   /// (not for Singletons access).
   /// Returns the instance if not initialized, required for Get.create() to
   /// work properly.
-  S? _initDependencies<S>({String? name}) {
-    final key = _getKey(S, name);
-    final isInit = _singl[key]!.isInit;
-    S? i;
-    if (!isInit) {
-      final isSingleton = _singl[key]?.isSingleton ?? false;
-      if (isSingleton) {
-        _singl[key]!.isInit = true;
-      }
-      i = _startController<S>(tag: name);
+  S? _initDependencies<S>(_InstanceBuilderFactory dep, {String? name}) {
+    if (dep.isInit) {
+      return null;
     }
-    return i;
+    if (dep.isSingleton ?? false) {
+      dep.isInit = true;
+    }
+    return _startController<S>(dep, tag: name);
   }
 
   /// Returns detailed [InstanceInfo] about the registered instance of type [S].
@@ -244,32 +249,27 @@ extension Inst on GetInterface {
   }
 
   _InstanceBuilderFactory? _getDependency<S>({String? tag, String? key}) {
-    final newKey = key ?? _getKey(S, tag);
-
-    if (!_singl.containsKey(newKey)) {
-      Get.log('Instance "$newKey" is not registered.', isError: true);
-      return null;
-    } else {
-      return _singl[newKey];
+    final newKey = _resolveKey(S, tag, key);
+    final dep = newKey == null ? null : _singl[newKey];
+    if (dep == null) {
+      Get.log('Instance "${key ?? _describe(S, tag)}" is not registered.');
     }
+    return dep;
   }
 
   /// Marks the instance of type [S] as dirty, allowing it to be re-created
   /// on the next `find` call. Permanent instances are not affected.
   void markAsDirty<S>({String? tag, String? key}) {
-    final newKey = key ?? _getKey(S, tag);
-    if (_singl.containsKey(newKey)) {
-      final dep = _singl[newKey];
-      if (dep != null && !dep.permanent) {
-        dep.isDirty = true;
-      }
+    final newKey = _resolveKey(S, tag, key);
+    final dep = newKey == null ? null : _singl[newKey];
+    if (dep != null && !dep.permanent) {
+      dep.isDirty = true;
     }
   }
 
   /// Initializes the controller
-  S _startController<S>({String? tag}) {
-    final key = _getKey(S, tag);
-    final i = _singl[key]!.getDependency() as S;
+  S _startController<S>(_InstanceBuilderFactory dep, {String? tag}) {
+    final i = dep.getDependency() as S;
     if (i is GetLifeCycleMixin) {
       i.onStart();
       if (tag == null) {
@@ -284,13 +284,10 @@ extension Inst on GetInterface {
   /// Returns the existing instance of type [S] if registered, otherwise
   /// creates and registers a new one using [dep].
   S putOrFind<S>(InstanceBuilderCallback<S> dep, {String? tag}) {
-    final key = _getKey(S, tag);
-
-    if (_singl.containsKey(key)) {
-      return _singl[key]!.getDependency() as S;
-    } else {
-      return put(dep(), tag: tag);
+    if (isRegistered<S>(tag: tag)) {
+      return find<S>(tag: tag);
     }
+    return put(dep(), tag: tag);
   }
 
   /// Finds the registered type <[S]> (or [tag])
@@ -299,38 +296,34 @@ extension Inst on GetInterface {
   /// If the registered type <[S]> (or [tag]) is a Controller,
   /// it will initialize it's lifecycle.
   S find<S>({String? tag}) {
-    final key = _getKey(S, tag);
-    if (isRegistered<S>(tag: tag)) {
-      final dep = _singl[key];
-      if (dep == null) {
-        if (tag == null) {
-          throw Exception('Class "$S" is not registered');
-        } else {
-          throw Exception('Class "$S" with tag "$tag" is not registered');
-        }
-      }
-
-      /// although dirty solution, the lifecycle starts inside
-      /// `initDependencies`, so we have to return the instance from there
-      /// to make it compatible with `Get.create()`.
-      final i = _initDependencies<S>(name: tag);
-      return i ?? dep.getDependency() as S;
-    } else {
-      //
-      // ignore: lines_longer_than_80_chars
+    // One hash lookup on the hot path. `find` runs from build methods, so it
+    // should not build strings or look the key up several times.
+    final dep = _singl[_getKey(S, tag)];
+    if (dep == null) {
+      final tagged = tag == null ? '' : ' with tag "$tag"';
+      final tagArg = tag == null ? '' : ', tag: "$tag"';
       throw Exception(
-        '"$S" not found. You need to call "Get.put($S())" or "Get.lazyPut(()=>$S())"',
+        '"$S"$tagged not found. Register it first with '
+        '"Get.put<$S>(...$tagArg)", "Get.lazyPut<$S>(() => ...$tagArg)" or a '
+        '"GetInWidget" above this widget.',
       );
     }
+
+    // The lifecycle starts inside `_initDependencies`, which also returns the
+    // new instance so that factories registered with `spawn` work.
+    final i = _initDependencies<S>(dep, name: tag);
+    return i ?? dep.getDependency() as S;
   }
 
   /// The findOrNull method will return the instance if it is registered;
   /// otherwise, it will return null.
   S? findOrNull<S>({String? tag}) {
-    if (isRegistered<S>(tag: tag)) {
-      return find<S>(tag: tag);
+    final dep = _singl[_getKey(S, tag)];
+    if (dep == null) {
+      return null;
     }
-    return null;
+    final i = _initDependencies<S>(dep, name: tag);
+    return i ?? dep.getDependency() as S;
   }
 
   /// Replace a parent instance of a class in dependency management
@@ -363,8 +356,24 @@ extension Inst on GetInterface {
 
   /// Generates the key based on [type] (and optionally a [name])
   /// to register an Instance Builder in the hashmap.
-  String _getKey(Type type, String? name) {
-    return name == null ? type.toString() : type.toString() + name;
+  _InstanceKey _getKey(Type type, String? name) => (type, name);
+
+  /// Human-readable form of a key, used in logs and error messages.
+  String _describe(Type type, String? tag) =>
+      tag == null ? '$type' : '$type (tag: "$tag")';
+
+  /// Resolves the key for a lookup. [legacyKey] is the deprecated string form
+  /// (`"$Type$tag"`) that `delete`, `reload` and `markAsDirty` still accept.
+  _InstanceKey? _resolveKey(Type type, String? tag, String? legacyKey) {
+    if (legacyKey == null) {
+      return _getKey(type, tag);
+    }
+    for (final k in _singl.keys) {
+      if ('${k.$1}${k.$2 ?? ''}' == legacyKey) {
+        return k;
+      }
+    }
+    return null;
   }
 
   /// Delete registered Class Instance [S] (or [tag]) and, closes any open
@@ -383,20 +392,26 @@ extension Inst on GetInterface {
   /// - [key] For internal usage, is the processed key used to register
   ///   the Instance. **don't use** it unless you know what you are doing.
   /// - [force] Will delete an Instance even if marked as `permanent`.
-  bool delete<S>({String? tag, String? key, bool force = false}) {
-    final newKey = key ?? _getKey(S, tag);
-
-    if (!_singl.containsKey(newKey)) {
-      Get.log('Instance "$newKey" already removed.', isError: true);
+  bool delete<S>({
+    String? tag,
+    @Deprecated('Use the type argument and `tag` instead.') String? key,
+    bool force = false,
+  }) {
+    final newKey = _resolveKey(S, tag, key);
+    final dep = newKey == null ? null : _singl[newKey];
+    if (newKey == null || dep == null) {
+      Get.log('Instance "${key ?? _describe(S, tag)}" already removed.');
       return false;
     }
+    return _deleteKey(newKey, dep, force: force);
+  }
 
-    final dep = _singl[newKey];
-
-    if (dep == null) {
-      return false;
-    }
-
+  bool _deleteKey(
+    _InstanceKey newKey,
+    _InstanceBuilderFactory dep, {
+    required bool force,
+  }) {
+    final name = _describe(newKey.$1, newKey.$2);
     final _InstanceBuilderFactory builder;
     if (dep.isDirty) {
       builder = dep.lateRemove ?? dep;
@@ -408,7 +423,7 @@ extension Inst on GetInterface {
       Get.log(
         //
         // ignore: lines_longer_than_80_chars
-        '"$newKey" has been marked as permanent, SmartManagement is not authorized to delete it.',
+        '"$name" has been marked as permanent, SmartManagement is not authorized to delete it.',
         isError: true,
       );
       return false;
@@ -417,7 +432,7 @@ extension Inst on GetInterface {
 
     if (i is GetLifeCycleMixin) {
       i.onDelete();
-      Get.log('"$newKey" onDelete() called');
+      Get.log('"$name" onDelete() called');
     }
 
     if (builder.fenix) {
@@ -428,15 +443,11 @@ extension Inst on GetInterface {
     } else {
       if (dep.lateRemove != null) {
         dep.lateRemove = null;
-        Get.log('"$newKey" deleted from memory');
+        Get.log('"$name" deleted from memory');
         return false;
       } else {
         _singl.remove(newKey);
-        if (_singl.containsKey(newKey)) {
-          Get.log('Error removing object "$newKey"', isError: true);
-        } else {
-          Get.log('"$newKey" deleted from memory');
-        }
+        Get.log('"$name" deleted from memory');
         return true;
       }
     }
@@ -447,9 +458,13 @@ extension Inst on GetInterface {
   ///
   /// - [force] Will delete the Instances even if marked as `permanent`.
   void deleteAll({bool force = false}) {
-    final keys = _singl.keys.toList();
-    for (final key in keys) {
-      delete(key: key, force: force);
+    // Most recently registered first, so a controller is closed before the
+    // services it was built from.
+    for (final key in _singl.keys.toList().reversed) {
+      final dep = _singl[key];
+      if (dep != null) {
+        _deleteKey(key, dep, force: force);
+      }
     }
   }
 
@@ -478,12 +493,12 @@ extension Inst on GetInterface {
   /// - [force]: if `true`, reloads even if the instance is permanent.
   void reload<S>({
     String? tag,
-    String? key,
+    @Deprecated('Use the type argument and `tag` instead.') String? key,
     bool force = false,
   }) {
-    final newKey = key ?? _getKey(S, tag);
+    final newKey = key ?? _describe(S, tag);
 
-    final builder = _getDependency<S>(tag: tag, key: newKey);
+    final builder = _getDependency<S>(tag: tag, key: key);
     if (builder == null) {
       return;
     }
@@ -517,29 +532,19 @@ extension Inst on GetInterface {
   /// Instance<[S]> is registered in memory.
   /// - [tag] is optional, if you used a [tag] to register the lazy Instance.
   bool isPrepared<S>({String? tag}) {
-    final newKey = _getKey(S, tag);
-
-    final builder = _getDependency<S>(tag: tag, key: newKey);
-    if (builder == null) {
-      return false;
-    }
-
-    if (!builder.isInit) {
-      return true;
-    }
-    return false;
+    final builder = _singl[_getKey(S, tag)];
+    return builder != null && !builder.isInit;
   }
 }
+
+/// Registry key: the registered type plus its optional tag.
+typedef _InstanceKey = (Type, String?);
 
 /// A synchronous factory callback that returns an instance of type [S].
 typedef InstanceBuilderCallback<S> = S Function();
 
 /// A factory callback that receives a [BuildContext] and returns an instance of [S].
 typedef InstanceCreateBuilderCallback<S> = S Function(BuildContext _);
-
-// typedef InstanceBuilderCallback<S> = S Function();
-
-// typedef InjectorBuilderCallback<S> = S Function(Inst);
 
 /// An asynchronous factory callback that returns a [Future] of type [S].
 /// Internal class to register instances with `Get.put<S>()`.

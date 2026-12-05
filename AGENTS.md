@@ -1,0 +1,69 @@
+# AGENTS.md
+
+Guide for AI coding agents working in this repository, or writing code that
+uses rxget.
+
+## Repository layout
+
+| Path | What |
+| ---- | ---- |
+| `packages/rxget` | Core Flutter package: Rx types, `Obx`/`Obl`/`GetBuilder`/`GetInWidget`, DI container, workers, lifecycle |
+| `packages/rxget/documentation/en_US` | In-depth markdown guides (source of truth for package docs) |
+| `packages/rxget_annotation` | `@getxState`, `@update` (pure Dart) |
+| `packages/rxget_generator` | `source_gen` builder producing `_XState extends GetxState` (pure Dart) |
+| `packages/rxget_lint` | Analyzer plugin (`analysis_server_plugin`) with 3 rules + 2 quick fixes |
+| `packages/hooks_rxget` | `useGetIn` hook for `flutter_hooks` |
+| `examples/counter_example` | Flutter app using the generator |
+| `docs/website` | Next.js documentation site (`src/app/docs/**/page.tsx`) |
+| `bricks/get_controller` | Mason brick for a controller + state |
+
+## Commands
+
+```bash
+# core package
+cd packages/rxget && flutter pub get && flutter test && flutter analyze
+
+# generator / annotation / lint (pure Dart)
+cd packages/rxget_generator && dart pub get && dart test
+cd packages/rxget_lint && dart pub get && dart analyze   # no test suite yet
+
+# hooks
+cd packages/hooks_rxget && flutter test
+
+# example app (regenerate *.g.dart first)
+cd examples/counter_example && dart run build_runner build --delete-conflicting-outputs && flutter run
+
+# website
+cd docs/website && npm install && npm run build   # or: npm run dev
+```
+
+`flutter test` may rewrite `packages/rxget/analysis_options.yaml`; do not commit
+that change unless intended.
+
+## Rules for changing this repo
+
+- Library behaviour changes need tests in the package's `test/` directory and a
+  `CHANGELOG.md` entry.
+- Keep three doc surfaces consistent with the code: package `README.md`s,
+  `packages/rxget/documentation/en_US/*.md`, and `docs/website`.
+- Do not hand-edit `*.g.dart`; regenerate.
+- Do not commit `.dart_tool/`, `build/` or `node_modules/`.
+
+## Rules for writing rxget code (summary)
+
+1. Every `Rx`/`.obs` is a private `final` field of a private class extending
+   `GetxState`, closed in that state's `onClose()`.
+2. Controllers are `GetxController<_XState>` with `@override final state = _XState();`
+   (never a getter that constructs one).
+3. Only controller methods write state; views read public getters.
+4. Screens get controllers from `GetInWidget(dependencies: [GetIn<T>(() => T())])`;
+   app services use `Get.put(..., permanent: true)` in `main()`.
+5. `Obx`/`Obl` callbacks must read a reactive value synchronously.
+6. Controllers never navigate or show dialogs — set state, react with `Obl`.
+7. GetX routing, `GetView`, `GetX<T>`, `ObxValue`, `StateMixin`, `Bindings`,
+   `Get.putAsync`, `Get.create`, `Get.snackbar` do not exist.
+8. Tests: `tearDown(() { Get.deleteAll(force: true); Get.reset(); })` —
+   `Get.reset()` alone does not call `onClose()`.
+
+Full rules, templates and a mistake catalogue:
+[packages/rxget/documentation/en_US/agents.md](packages/rxget/documentation/en_US/agents.md).

@@ -70,12 +70,6 @@ mixin RxObjectMixin<T> on GetListenable<T> {
     return value;
   }
 
-  /// Whether this is the first rebuild cycle for this Rx value.
-  bool firstRebuild = true;
-
-  /// Whether the current value has been sent to the internal stream.
-  bool sentToStream = false;
-
   /// Same as `toString()` but using a getter.
   String get string => value.toString();
 
@@ -108,17 +102,19 @@ mixin RxObjectMixin<T> on GetListenable<T> {
 
   /// Updates the [value] and adds it to the stream, updating the observer
   /// Widget, only if it's different from the previous value.
+  ///
+  /// Writes after [close] are ignored, so an async result that lands after its
+  /// controller was disposed does not throw.
   @override
   set value(T val) {
     if (isDisposed) {
       return;
     }
-    sentToStream = false;
-    if (value == val && !firstRebuild) {
+    // Compared against the untracked value: reading `value` here would
+    // subscribe an Obx that writes during build to the variable it writes.
+    if (untrackedValue == val) {
       return;
     }
-    firstRebuild = false;
-    sentToStream = true;
     super.value = val;
   }
 
@@ -148,12 +144,27 @@ mixin RxObjectMixin<T> on GetListenable<T> {
   /// You can bind multiple sources to update the value.
   /// Closing the subscription will happen automatically when the observer
   /// Widget (`GetX` or `Obx`) gets unmounted from the Widget tree.
+  ///
+  /// The subscription is always cancelled when this variable is [close]d, so
+  /// binding from a controller's `onInit` no longer leaks the source stream.
   void bindStream(Stream<T> stream) {
-    // final listSubscriptions =
-    //     _subscriptions[subject] ??= <StreamSubscription>[];
-
     final sub = stream.listen((va) => value = va);
+    (_boundSubscriptions ??= <StreamSubscription<T>>[]).add(sub);
     reportAdd(sub.cancel);
+  }
+
+  List<StreamSubscription<T>>? _boundSubscriptions;
+
+  @override
+  void close() {
+    final subs = _boundSubscriptions;
+    _boundSubscriptions = null;
+    if (subs != null) {
+      for (final sub in subs) {
+        sub.cancel();
+      }
+    }
+    super.close();
   }
 }
 
@@ -187,9 +198,15 @@ abstract class _RxImpl<T> extends GetListenable<T> with RxObjectMixin<T> {
   /// });
   /// print( person );
   /// ```
+  ///
+  /// Always notifies, even when [fn] mutates the current object in place and
+  /// returns it (the usual case for models), which an equality check would
+  /// otherwise swallow.
   void update(T Function(T? val) fn) {
-    value = fn(value);
-    // subject.add(value);
+    if (isDisposed) {
+      return;
+    }
+    setValueAndNotify(fn(untrackedValue));
   }
 
   /// Following certain practices on Rx data, we might want to react to certain
@@ -218,13 +235,13 @@ abstract class _RxImpl<T> extends GetListenable<T> with RxObjectMixin<T> {
   /// ```
   ///
   void trigger(T v) {
-    final firstRebuild = this.firstRebuild;
-    value = v;
-    // If it's not the first rebuild, the listeners have been called already
-    // So we won't call them again.
-    if (!firstRebuild && !sentToStream) {
-      subject.add(v);
+    if (isDisposed) {
+      return;
     }
+    // Notifies every listener (Obx, GetBuilder, workers, streams) even when
+    // the value is unchanged. Previously an unchanged value only reached
+    // stream listeners, so `trigger` never rebuilt an Obx.
+    setValueAndNotify(v);
   }
 }
 

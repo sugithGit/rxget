@@ -44,17 +44,51 @@ final class GetInWidget extends StatefulWidget {
 }
 
 class _GetInWidgetState extends State<GetInWidget> {
+  /// The bindings registered in [initState].
+  ///
+  /// Kept here rather than read back from `widget.dependencies` in [dispose]:
+  /// a parent rebuild hands this state a new [GetInWidget] with brand-new
+  /// [GetIn] objects, and those never registered anything, so disposing them
+  /// would leave the real registrations (and their controllers) alive.
+  late final List<GetInBase> _registered;
+
   @override
   void initState() {
     super.initState();
-    for (final dep in widget.dependencies) {
+    _registered = List<GetInBase>.of(widget.dependencies, growable: false);
+    for (final dep in _registered) {
       dep.register();
     }
   }
 
   @override
+  void didUpdateWidget(GetInWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    assert(
+      _sameBindings(oldWidget.dependencies, widget.dependencies),
+      'GetInWidget.dependencies changed after the widget was mounted. '
+      'Dependencies are registered once, in initState; to swap them, give '
+      'the GetInWidget a new Key so it is recreated.',
+    );
+  }
+
+  static bool _sameBindings(List<GetInBase> a, List<GetInBase> b) {
+    if (a.length != b.length) {
+      return false;
+    }
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].toString() != b[i].toString()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
   void dispose() {
-    for (final dep in widget.dependencies) {
+    // Reverse order: a dependency is often built from the ones listed before
+    // it, so it must be closed before them.
+    for (final dep in _registered.reversed) {
       dep.dispose();
     }
     super.dispose();

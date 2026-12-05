@@ -1,410 +1,344 @@
 # Dependency Management
-- [Dependency Management](#dependency-management)
-  - [Instancing methods](#instancing-methods)
-    - [Get.put()](#getput)
-    - [Get.lazyPut](#getlazyput)
-    - [Get.putAsync](#getputasync)
-    - [Get.create](#getcreate)
-  - [Using instantiated methods/classes](#using-instantiated-methodsclasses)
-  - [Specifying an alternate instance](#specifying-an-alternate-instance)
-  - [Differences between methods](#differences-between-methods)
-  - [Bindings](#bindings)
-    - [Bindings class](#bindings-class)
-    - [BindingsBuilder](#bindingsbuilder)
-    - [SmartManagement](#smartmanagement)
-      - [How to change](#how-to-change)
-      - [SmartManagement.full](#smartmanagementfull)
-      - [SmartManagement.onlyBuilder](#smartmanagementonlybuilder)
-      - [SmartManagement.keepFactory](#smartmanagementkeepfactory)
-    - [How bindings work under the hood](#how-bindings-work-under-the-hood)
-  - [Notes](#notes)
 
-Get has a simple and powerful dependency manager that allows you to retrieve the same class as your Bloc or Controller with just 1 lines of code, no Provider context, no inheritedWidget:
+rxget has a single, global, context-free container reached through `Get`, plus
+`GetInWidget` / `GetIn` to tie a registration's lifetime to a widget subtree.
+
+- [The two ways to register](#the-two-ways-to-register)
+- [Scoped registration: GetInWidget and GetIn](#scoped-registration-getinwidget-and-getin)
+  - [Lazy vs eager](#lazy-vs-eager)
+  - [Several dependencies, and dependencies between them](#several-dependencies-and-dependencies-between-them)
+  - [Ownership: nested and repeated scopes](#ownership-nested-and-repeated-scopes)
+  - [Known caveat: rebuilding the parent](#known-caveat-rebuilding-the-parent)
+- [The container API](#the-container-api)
+  - [Registering](#registering)
+  - [Finding](#finding)
+  - [Removing and replacing](#removing-and-replacing)
+  - [Inspecting](#inspecting)
+- [Tags](#tags)
+- [permanent and fenix](#permanent-and-fenix)
+- [SmartManagement](#smartmanagement)
+- [App-wide services](#app-wide-services)
+- [Async initialisation](#async-initialisation)
+- [Choosing a registration](#choosing-a-registration)
+- [Removed GetX APIs](#removed-getx-apis)
+
+---
+
+## The two ways to register
+
+| Need                                        | Use                                   |
+| ------------------------------------------- | ------------------------------------- |
+| A controller for a screen or a subtree      | `GetInWidget` + `GetIn<T>(() => T())` |
+| A service that lives as long as the app     | `Get.put(..., permanent: true)` in `main()` |
+| Something created on first use, app-wide    | `Get.lazyPut(() => T())`              |
+| A fresh instance on every lookup            | `Get.spawn(() => T())`                |
+
+Lookups are always `Get.find<T>()` — no `BuildContext` needed, so it works in
+widgets, controllers, services and tests alike.
+
+## Scoped registration: GetInWidget and GetIn
 
 ```dart
-Controller controller = Get.put(Controller()); // Rather Controller controller = Controller();
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return GetInWidget(
+      dependencies: [
+        GetIn<ProfileController>(() => ProfileController()),
+      ],
+      child: const ProfileView(),
+    );
+  }
+}
+
+class ProfileView extends StatelessWidget {
+  const ProfileView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = Get.find<ProfileController>();
+    return Obx(() => Text(controller.state.name));
+  }
+}
 ```
 
-Instead of instantiating your class within the class you are using, you are instantiating it within the Get instance, which will make it available throughout your App.
-So you can use your controller (or Bloc class) normally
+- `GetInWidget.initState` calls `register()` on each `GetIn`, in list order.
+- `GetInWidget.dispose` calls `dispose()` on each `GetIn`, which runs
+  `Get.delete<T>()` → the controller's `onClose()` → `state.onClose()`.
+- `GetIn<T>(builder, {bool lazy = true, String? tag})`. The builder is a
+  **factory**: it must create a new instance each time it is called.
+- Write the type argument (`GetIn<ProfileController>(...)`) or rely on inference
+  from the factory. `GetIn<dynamic>` asserts — it usually means a list was typed
+  `List<GetIn>` instead of `List<GetInBase>`.
 
-- Note: If you are using Get's State Manager, pay more attention to the [Bindings](#bindings) api, which will make easier to connect your view to your controller.
-- Note²: Get dependency management is decloupled from other parts of the package, so if for example your app is already using a state manager (any one, it doesn't matter), you don't need to change that, you can use this dependency injection manager with no problems at all
-
-## Instancing methods
-The methods and it's configurable parameters are:
-
-### Get.put()
-
-The most common way of inserting a dependency. Good for the controllers of your views for example.
+### Lazy vs eager
 
 ```dart
-Get.put<SomeClass>(SomeClass());
-Get.put<LoginController>(LoginController(), permanent: true);
-Get.put<ListItemController>(ListItemController, tag: "some unique string");
+GetIn<ProfileController>(() => ProfileController());              // lazy (default)
+GetIn<ProfileController>(() => ProfileController(), lazy: false); // eager
 ```
 
-This is all options you can set when using put:
+- **Lazy** registers with `Get.lazyPut`. The controller is built — and its
+  `onInit` runs — on the first `Get.find`. If nothing ever finds it, it is
+  never created.
+- **Eager** registers with `Get.put`, building it (and running `onInit`)
+  immediately in `initState`. Use it when the controller must start work (a
+  fetch, a timer) before any widget asks for it.
+
+### Several dependencies, and dependencies between them
+
 ```dart
-Get.put<S>(
-  // mandatory: the class that you want to get to save, like a controller or anything
-  // note: "S" means that it can be a class of any type
-  S dependency
-
-  // optional: this is for when you want multiple classess that are of the same type
-  // since you normally get a class by using Get.find<Controller>(),
-  // you need to use tag to tell which instance you need
-  // must be unique string
-  String tag,
-
-  // optional: by default, get will dispose instances after they are not used anymore (example,
-  // the controller of a view that is closed), but you might need that the instance
-  // to be kept there throughout the entire app, like an instance of sharedPreferences or something
-  // so you use this
-  // defaults to false
-  bool permanent = false,
-
-  // optional: allows you after using an abstract class in a test, replace it with another one and follow the test.
-  // defaults to false
-  bool overrideAbstract = false,
-
-  // optional: allows you to create the dependency using function instead of the dependency itself.
-  // this one is not commonly used
-  InstanceBuilderCallback<S> builder,
+GetInWidget(
+  dependencies: [
+    GetIn<AuthRepository>(() => AuthRepository(Get.find<HttpClient>())),
+    GetIn<LoginController>(
+      () => LoginController(Get.find<AuthRepository>()),
+    ),
+  ],
+  child: const LoginView(),
 )
 ```
 
-### Get.lazyPut
-It is possible to lazyLoad a dependency so that it will be instantiated only when is used. Very useful for computational expensive classes or if you want to instantiate several classes in just one place (like in a Bindings class) and you know you will not gonna use that class at that time.
+Factories run lazily, so a later entry may `Get.find` an earlier one. The list
+is typed `List<GetInBase>`, so entries of different types mix freely.
+
+### Ownership: nested and repeated scopes
+
+`GetIn` records whether **it** performed the registration:
+
+- If `T` (with the same tag) is already registered when `register()` runs, the
+  `GetIn` does nothing and remembers that it does not own `T`.
+- On `dispose()`, it deletes `T` only if it registered it.
+
+So a nested `GetIn<ProfileController>` under a scope that already provides one
+neither replaces it nor deletes it on the way out. This is what keeps pushing
+and popping the same screen twice from deleting a controller that belongs to
+the page underneath.
+
+To provide a *second* instance of the same type in a nested scope, use a
+[tag](#tags).
+
+### Known caveat: rebuilding the parent
+
+`GetInWidget.dispose` iterates the `GetIn` objects of the **current** widget.
+If the widget that builds `GetInWidget` rebuilds, the new `GetInWidget` carries
+new `GetIn` objects that did not perform the registration — and the dependency
+is not deleted when the scope finally unmounts.
+
+Keep `GetInWidget` where its parent does not rebuild — typically as the root of
+a page widget whose `build` reads nothing that changes — or keep the list in a
+`State` so the same `GetIn` objects survive rebuilds:
 
 ```dart
-/// ApiMock will only be called when someone uses Get.find<ApiMock> for the first time
-Get.lazyPut<ApiMock>(() => ApiMock());
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({super.key});
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
 
-Get.lazyPut<FirebaseAuth>(
-  () {
-    // ... some logic if needed
-    return FirebaseAuth();
-  },
-  tag: Math.random().toString(),
-  fenix: true
-)
+class _ProfilePageState extends State<ProfilePage> {
+  final _deps = <GetInBase>[GetIn<ProfileController>(() => ProfileController())];
 
-Get.lazyPut<Controller>( () => Controller() )
+  @override
+  Widget build(BuildContext context) =>
+      GetInWidget(dependencies: _deps, child: const ProfileView());
+}
 ```
 
-This is all options you can set when using lazyPut:
-```dart
-Get.lazyPut<S>(
-  // mandatory: a method that will be executed when your class is called for the first time
-  InstanceBuilderCallback builder,
-  
-  // optional: same as Get.put(), it is used for when you want multiple different instance of a same class
-  // must be unique
-  String tag,
+With `flutter_hooks`, [`useGetIn`](../../../hooks_rxget/README.md) avoids the
+issue because the hook keeps the first `GetIn` it was given.
 
-  // optional: It is similar to "permanent", the difference is that the instance is discarded when
-  // is not being used, but when it's use is needed again, Get will recreate the instance
-  // just the same as "SmartManagement.keepFactory" in the bindings api
-  // defaults to false
-  bool fenix = false
-  
-)
+## The container API
+
+All methods are on `Get` (an extension on `GetInterface`).
+
+### Registering
+
+```dart
+S put<S>(S dependency, {String? tag, bool permanent = false});
+```
+Registers an already-built instance and returns it. Controllers are started
+(`onInit`) immediately, because `put` calls `find`.
+**If `S` (+ tag) is already registered, `put` does nothing and returns the
+existing instance.** Use `replace` to swap one.
+
+```dart
+void lazyPut<S>(S Function() builder, {String? tag, bool? fenix, bool permanent = false});
+```
+Registers a factory; the instance is built on the first `find` and then reused.
+A second `lazyPut` for the same key is ignored.
+
+```dart
+void spawn<S>(S Function() builder, {String? tag, bool permanent = true});
+```
+Registers a factory that builds a **new** instance on **every** `find`, starting
+each controller's lifecycle. Deleting a spawned type removes the factory only —
+instances already handed out are not closed; whoever holds them owns them.
+
+```dart
+S putOrFind<S>(S Function() builder, {String? tag});
+```
+Returns the registered instance, or builds, registers and returns one.
+
+### Finding
+
+```dart
+S find<S>({String? tag});        // throws if not registered
+S? findOrNull<S>({String? tag}); // null if not registered
 ```
 
-### Get.putAsync
-If you want to register an asynchronous instance, you can use `Get.putAsync`:
+`find` throws `'"S" not found. You need to call "Get.put(S())" or "Get.lazyPut(()=>S())"'`
+when nothing is registered. A lazy registration is built on its first `find`.
+
+### Removing and replacing
 
 ```dart
-Get.putAsync<SharedPreferences>(() async {
+bool delete<S>({String? tag, bool force = false});
+```
+Runs `onDelete()` → `onClose()` on a lifecycle object and removes it. Returns
+`false` (and logs) if it is not registered, or if it is `permanent` and `force`
+is false. With `fenix`, the instance is dropped but the factory stays.
+
+```dart
+void deleteAll({bool force = false});
+```
+`delete` for every registration. `force: true` includes permanent ones.
+
+```dart
+void replace<P>(P child, {String? tag});
+void lazyReplace<P>(P Function() builder, {String? tag, bool? fenix});
+```
+Delete (closing the old instance) and register a new instance / factory,
+preserving `permanent`.
+
+```dart
+void reload<S>({String? tag, bool force = false});
+void reloadAll({bool force = false});
+```
+Close the current instance and keep the registration, so the next `find`
+builds a fresh one. Permanent instances need `force: true`.
+
+```dart
+void markAsDirty<S>({String? tag});
+```
+Lets the next `put`/`lazyPut` of the same key replace the existing registration
+(non-permanent only).
+
+```dart
+bool resetInstance({bool clearRouteBindings = true});
+void reset({bool clearRouteBindings = true}); // same thing
+```
+Empties the container **without** calling `onClose()` on anything. Intended for
+test teardown. If you need disposal to run, call `Get.deleteAll(force: true)`
+first. `clearRouteBindings` is ignored (rxget has no routes).
+
+### Inspecting
+
+```dart
+bool isRegistered<S>({String? tag}); // a registration exists
+bool isPrepared<S>({String? tag});   // registered lazily and not built yet
+InstanceInfo getInstanceInfo<S>({String? tag});
+// InstanceInfo(isPermanent, isSingleton, isRegistered, isPrepared, isInit)
+```
+
+## Tags
+
+A tag is part of the key, so the same type can be registered more than once:
+
+```dart
+GetInWidget(
+  dependencies: [
+    GetIn<ChatController>(() => ChatController('general'), tag: 'general'),
+    GetIn<ChatController>(() => ChatController('random'), tag: 'random'),
+  ],
+  child: const ChatTabs(),
+)
+
+final general = Get.find<ChatController>(tag: 'general');
+GetBuilder<ChatController>(tag: 'random', builder: (c) => ...);
+```
+
+Typical uses: one controller per list item or tab (`tag: item.id`), or a nested
+scope that needs its own instance of a type its parent also provides.
+
+## permanent and fenix
+
+- `permanent: true` — `delete` refuses to remove it unless `force: true`.
+  Use for app-wide services only.
+- `fenix: true` (lazyPut) — after `delete`, the factory stays registered and the
+  next `find` builds a new instance. `fenix` defaults to
+  `Get.smartManagement == SmartManagement.keepFactory`.
+
+## SmartManagement
+
+```dart
+Get.smartManagement = SmartManagement.full; // default
+```
+
+In rxget, `SmartManagement` has a single effect: when it is `keepFactory`,
+`lazyPut` defaults `fenix` to `true`. There is no route-driven automatic
+disposal — lifetimes come from `GetInWidget` or explicit `delete` calls.
+
+## App-wide services
+
+Register in `main()` before `runApp`:
+
+```dart
+void main() {
+  Get.put<HttpClient>(HttpClient(), permanent: true);
+  Get.lazyPut<AnalyticsService>(() => AnalyticsService(), fenix: true);
+  runApp(const App());
+}
+```
+
+Depend on abstractions so tests can swap implementations:
+
+```dart
+Get.put<AuthRepository>(HttpAuthRepository(Get.find()), permanent: true);
+```
+
+## Async initialisation
+
+There is no `Get.putAsync`. Await the work, then register the result:
+
+```dart
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-  await prefs.setInt('counter', 12345);
-  return prefs;
-});
-
-Get.putAsync<YourAsyncClass>( () async => await YourAsyncClass() )
-```
-
-This is all options you can set when using putAsync:
-```dart
-Get.putAsync<S>(
-
-  // mandatory: an async method that will be executed to instantiate your class
-  AsyncInstanceBuilderCallback<S> builder,
-
-  // optional: same as Get.put(), it is used for when you want multiple different instance of a same class
-  // must be unique
-  String tag,
-
-  // optional: same as in Get.put(), used when you need to maintain that instance alive in the entire app
-  // defaults to false
-  bool permanent = false
-)
-```
-
-### Get.create
-
-This one is tricky. A detailed explanation of what this is and the differences between the other one can be found on [Differences between methods:](#differences-between-methods) section
-
-```dart
-Get.Create<SomeClass>(() => SomeClass());
-Get.Create<LoginController>(() => LoginController());
-```
-
-This is all options you can set when using create:
-
-```dart
-Get.create<S>(
-  // required: a function that returns a class that will be "fabricated" every
-  // time `Get.find()` is called
-  // Example: Get.create<YourClass>(() => YourClass())
-  FcBuilderFunc<S> builder,
-
-  // optional: just like Get.put(), but it is used when you need multiple instances
-  // of a of a same class
-  // Useful in case you have a list that each item need it's own controller
-  // needs to be a unique string. Just change from tag to name
-  String name,
-
-  // optional: just like int`Get.put()`, it is for when you need to keep the
-  // instance alive thoughout the entire app. The difference is in Get.create
-  // permanent is true by default
-  bool permanent = true
-```
-
-## Using instantiated methods/classes
-
-Imagine that you have navigated through numerous routes, and you need a data that was left behind in your controller, you would need a state manager combined with the Provider or Get_it, correct? Not with Get. You just need to ask Get to "find" for your controller, you don't need any additional dependencies:
-
-```dart
-final controller = Get.find<Controller>();
-// OR
-Controller controller = Get.find();
-
-// Yes, it looks like Magic, Get will find your controller, and will deliver it to you.
-// You can have 1 million controllers instantiated, Get will always give you the right controller.
-```
-
-And then you will be able to recover your controller data that was obtained back there:
-
-```dart
-Text(controller.textFromApi);
-```
-
-Since the returned value is a normal class, you can do anything you want:
-```dart
-int count = Get.find<SharedPreferences>().getInt('counter');
-print(count); // out: 12345
-```
-
-To remove an instance of Get:
-
-```dart
-Get.delete<Controller>(); //usually you don't need to do this because GetX already delete unused controllers
-```
-
-## Specifying an alternate instance
-
-A currently inserted instance can be replaced with a similar or extended class instance by using the `replace` or `lazyReplace` method. This can then be retrieved by using the original class.
-
-```dart
-abstract class BaseClass {}
-class ParentClass extends BaseClass {}
-
-class ChildClass extends ParentClass {
-  bool isChild = true;
-}
-
-
-Get.put<BaseClass>(ParentClass());
-
-Get.replace<BaseClass>(ChildClass());
-
-final instance = Get.find<BaseClass>();
-print(instance is ChildClass); //true
-
-
-class OtherClass extends BaseClass {}
-Get.lazyReplace<BaseClass>(() => OtherClass());
-
-final instance = Get.find<BaseClass>();
-print(instance is ChildClass); // false
-print(instance is OtherClass); //true
-```
-
-## Differences between methods
-
-First, let's of the `fenix` of Get.lazyPut and the `permanent` of the other methods.
-
-The fundamental difference between `permanent` and `fenix` is how you want to store your instances.
-
-Reinforcing: by default, GetX deletes instances when they are not in use.
-It means that: If screen 1 has controller 1 and screen 2 has controller 2 and you remove the first route from stack, (like if you use `Get.off()` or `Get.offNamed()`) the controller 1 lost its use so it will be erased.
-
-But if you want to opt for using `permanent:true`, then the controller will not be lost in this transition - which is very useful for services that you want to keep alive throughout the entire application.
-
-`fenix` in the other hand is for services that you don't worry in losing between screen changes, but when you need that service, you expect that it is alive. So basically, it will dispose the unused controller/service/class, but when you need it, it will "recreate from the ashes" a new instance.
-
-Proceeding with the differences between methods:
-
-- Get.put and Get.putAsync follows the same creation order, with the difference that the second uses an asynchronous method: those two methods creates and initializes the instance. That one is inserted directly in the memory, using the internal method `insert` with the parameters `permanent: false` and `isSingleton: true` (this isSingleton parameter only purpose is to tell if it is to use the dependency on `dependency` or if it is to use the dependency on `FcBuilderFunc`). After that, `Get.find()` is called that immediately initialize the instances that are on memory.
-
-- Get.create: As the name implies, it will "create" your dependency! Similar to `Get.put()`, it also calls the internal method `insert` to instancing. But `permanent` became true and `isSingleton` became false (since we are "creating" our dependency, there is no way for it to be a singleton instace, that's why is false). And because it has `permanent: true`, we have by default the benefit of not losing it between screens! Also, `Get.find()` is not called immediately, it wait to be used in the screen to be called. It is created this way to make use of the parameter `permanent`, since then, worth noticing, `Get.create()` was made with the goal of create not shared instances, but don't get disposed, like for example a button in a listView, that you want a unique instance for that list - because of that, Get.create must be used together with GetWidget.
-
-- Get.lazyPut: As the name implies, it is a lazy proccess. The instance is create, but it is not called to be used immediately, it remains waiting to be called. Contrary to the other methods, `insert` is not called here. Instead, the instance is inserted in another part of the memory, a part responsible to tell if the instance can be recreated or not, let's call it "factory". If we want to create something to be used later, it will not be mix with things been used right now. And here is where `fenix` magic enters: if you opt to leaving `fenix: false`, and your `smartManagement` are not `keepFactory`, then when using `Get.find` the instance will change the place in the memory from the "factory" to common instance memory area. Right after that, by default it is removed from the "factory". Now, if you opt for `fenix: true`, the instance continues to exist in this dedicated part, even going to the common area, to be called again in the future.
-
-## Bindings
-
-One of the great differentials of this package, perhaps, is the possibility of full integration of the routes, state manager and dependency manager.
-When a route is removed from the Stack, all controllers, variables, and instances of objects related to it are removed from memory. If you are using streams or timers, they will be closed automatically, and you don't have to worry about any of that.
-In version 2.10 Get completely implemented the Bindings API.
-Now you no longer need to use the init method. You don't even have to type your controllers if you don't want to. You can start your controllers and services in the appropriate place for that.
-The Binding class is a class that will decouple dependency injection, while "binding" routes to the state manager and dependency manager.
-This allows Get to know which screen is being displayed when a particular controller is used and to know where and how to dispose of it.
-In addition, the Binding class will allow you to have SmartManager configuration control. You can configure the dependencies to be arranged when removing a route from the stack, or when the widget that used it is laid out, or neither. You will have intelligent dependency management working for you, but even so, you can configure it as you wish.
-
-### Bindings class
-
-- Create a class and implements Binding
-
-```dart
-class HomeBinding implements Bindings {}
-```
-
-Your IDE will automatically ask you to override the "dependencies" method, and you just need to click on the lamp, override the method, and insert all the classes you are going to use on that route:
-
-```dart
-class HomeBinding implements Bindings {
-  @override
-  void dependencies() {
-    Get.lazyPut<HomeController>(() => HomeController());
-    Get.put<Service>(()=> Api());
-  }
-}
-
-class DetailsBinding implements Bindings {
-  @override
-  void dependencies() {
-    Get.lazyPut<DetailsController>(() => DetailsController());
-  }
+  Get.put<SharedPreferences>(prefs, permanent: true);
+  runApp(const App());
 }
 ```
 
-Now you just need to inform your route, that you will use that binding to make the connection between route manager, dependencies and states.
+For per-screen async setup, start it in the controller's `onInit` and expose a
+`loading` flag (see [state_management.md](state_management.md#loading-and-error-state)).
 
-- Using named routes:
+## Choosing a registration
 
-```dart
-getPages: [
-  GetPage(
-    name: '/',
-    page: () => HomeView(),
-    binding: HomeBinding(),
-  ),
-  GetPage(
-    name: '/details',
-    page: () => DetailsView(),
-    binding: DetailsBinding(),
-  ),
-];
-```
+| Question                                              | Answer |
+| ----------------------------------------------------- | ------ |
+| Belongs to one screen/subtree?                        | `GetInWidget` + `GetIn` |
+| Must exist before any widget asks for it?             | `GetIn(..., lazy: false)` or `Get.put` |
+| Lives for the whole app?                              | `Get.put(..., permanent: true)` in `main()` |
+| Expensive and maybe never used?                       | `Get.lazyPut` / lazy `GetIn` |
+| Should come back after being deleted?                 | `Get.lazyPut(..., fenix: true)` |
+| Needs a new instance per lookup?                      | `Get.spawn` |
+| Several instances of one type at once?                | tags |
+| Swap an implementation (tests, feature flags)?        | `Get.replace` / `Get.lazyReplace` |
 
-- Using normal routes:
+## Removed GetX APIs
 
-```dart
-Get.to(Home(), binding: HomeBinding());
-Get.to(DetailsView(), binding: DetailsBinding())
-```
+| GetX                         | rxget                                                    |
+| ---------------------------- | -------------------------------------------------------- |
+| `Bindings`, `BindingsBuilder`| `GetInWidget(dependencies: [...])`                       |
+| `GetPage(binding: ...)`      | wrap the route's page in `GetInWidget`                   |
+| `Get.putAsync`               | `await` the value, then `Get.put`                        |
+| `Get.create`                 | `Get.spawn`                                              |
+| `Get.find` in `GetView`      | `Get.find` in a plain `StatelessWidget`                  |
+| route-based `SmartManagement`| `GetInWidget` scoping                                    |
 
-There, you don't have to worry about memory management of your application anymore, Get will do it for you.
+---
 
-The Binding class is called when a route is called, you can create an "initialBinding in your GetMaterialApp to insert all the dependencies that will be created.
-
-```dart
-GetMaterialApp(
-  initialBinding: SampleBind(),
-  home: Home(),
-);
-```
-
-### BindingsBuilder
-
-The default way of creating a binding is by creating a class that implements Bindings.
-But alternatively, you can use `BindingsBuilder` callback so that you can simply use a function to instantiate whatever you desire.
-
-Example:
-
-```dart
-getPages: [
-  GetPage(
-    name: '/',
-    page: () => HomeView(),
-    binding: BindingsBuilder(() {
-      Get.lazyPut<ControllerX>(() => ControllerX());
-      Get.put<Service>(()=> Api());
-    }),
-  ),
-  GetPage(
-    name: '/details',
-    page: () => DetailsView(),
-    binding: BindingsBuilder(() {
-      Get.lazyPut<DetailsController>(() => DetailsController());
-    }),
-  ),
-];
-```
-
-That way you can avoid to create one Binding class for each route making this even simpler.
-
-Both ways of doing work perfectly fine and we want you to use what most suit your tastes.
-
-### SmartManagement
-
-GetX by default disposes unused controllers from memory, even if a failure occurs and a widget that uses it is not properly disposed.
-This is what is called the `full` mode of dependency management.
-But if you want to change the way GetX controls the disposal of classes, you have `SmartManagement` class that you can set different behaviors.
-
-#### How to change
-
-If you want to change this config (which you usually don't need) this is the way:
-
-```dart
-void main () {
-  runApp(
-    GetMaterialApp(
-      smartManagement: SmartManagement.onlyBuilder //here
-      home: Home(),
-    )
-  )
-}
-```
-
-#### SmartManagement.full
-
-It is the default one. Dispose classes that are not being used and were not set to be permanent. In the majority of the cases you will want to keep this config untouched. If you new to GetX then don't change this.
-
-#### SmartManagement.onlyBuilder
-With this option, only controllers started in `init:` or loaded into a Binding with `Get.lazyPut()` will be disposed.
-
-If you use `Get.put()` or `Get.putAsync()` or any other approach, SmartManagement will not have permissions to exclude this dependency.
-
-With the default behavior, even widgets instantiated with "Get.put" will be removed, unlike SmartManagement.onlyBuilder.
-
-#### SmartManagement.keepFactory
-
-Just like SmartManagement.full, it will remove it's dependencies when it's not being used anymore. However, it will keep their factory, which means it will recreate the dependency if you need that instance again.
-
-### How bindings work under the hood
-Bindings creates transitory factories, which are created the moment you click to go to another screen, and will be destroyed as soon as the screen-changing animation happens.
-This happens so fast that the analyzer will not even be able to register it.
-When you navigate to this screen again, a new temporary factory will be called, so this is preferable to using SmartManagement.keepFactory, but if you don't want to create Bindings, or want to keep all your dependencies on the same Binding, it will certainly help you.
-Factories take up little memory, they don't hold instances, but a function with the "shape" of that class you want.
-This has a very low cost in memory, but since the purpose of this lib is to get the maximum performance possible using the minimum resources, Get removes even the factories by default.
-Use whichever is most convenient for you.
-
-## Notes
-
-- DO NOT USE SmartManagement.keepFactory if you are using multiple Bindings. It was designed to be used without Bindings, or with a single Binding linked in the GetMaterialApp's initialBinding.
-
-- Using Bindings is completely optional, if you want you can use `Get.put()` and `Get.find()` on classes that use a given controller without any problem.
-However, if you work with Services or any other abstraction, I recommend using Bindings for a better organization.
+See also: [Lifecycle](lifecycle.md) · [Widgets](widgets.md) · [Testing](testing.md)

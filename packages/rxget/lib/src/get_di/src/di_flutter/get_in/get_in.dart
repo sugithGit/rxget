@@ -78,12 +78,10 @@ final class GetIn<T> implements GetInBase {
   /// `_isRegistered` is `true`.  If another scope already owned the
   /// registration we leave it completely untouched.
   ///
-  /// The field is nullable rather than `late final bool`.
-  /// This means it defaults to `null` (which [_disposeLogic] treats as `false`)
-  /// and safely handles any edge case where [dispose] is called without a prior
-  /// [register] call (e.g., if Flutter replaces the widget tree during a test
-  /// or error recovery before `initState` completes).  In normal usage
-  /// [GetInWidget] always calls `register()` in `initState` first.
+  /// It starts as `false`, so a [dispose] without a prior [register] (for
+  /// example when Flutter tears a tree down before `initState` completed) is a
+  /// no-op, and it is reset after a delete so a second [dispose] cannot remove
+  /// a registration that another scope has made since.
   bool _isRegistered = false;
 
   @override
@@ -148,19 +146,13 @@ extension _GetInLogic<T> on GetIn<T> {
   /// Removes the dependency from the GetX container **only** if this
   /// [GetIn] instance was the one that registered it.
   ///
-  /// The guard uses `_isRegistered == true` (strict equality against the
-  /// nullable field):
   /// - `true`  → we registered it, delete it now.
-  /// - `false` → another scope registered it; leave it alone.
-  /// - `null`  → [register] was never called (unexpected but safe); skip.
-  ///
-  /// This is the key guard that fixes the double-pop / controller-disposed
-  /// bug described on [_isRegistered].
+  /// - `false` → another scope registered it, or [register] never ran; leave
+  ///   it alone.
   void _disposeLogic() {
     if (_isRegistered) {
+      _isRegistered = false;
       Get.delete<T>(tag: tag);
     }
-    // If _isRegistered is false or null we do nothing: either the owning scope
-    // will handle its own cleanup, or register() was never called at all.
   }
 }

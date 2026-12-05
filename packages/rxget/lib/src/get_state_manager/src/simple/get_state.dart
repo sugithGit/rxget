@@ -16,12 +16,6 @@ typedef InitBuilder<T> = T Function();
 typedef GetControllerBuilder<T extends GetLifeCycleMixin> =
     Widget Function(T controller);
 
-// extension FilterExt on BuildContext {
-//   T filter<T extends GetxController>(Object Function(T value)? filter) {
-//     return Bind.of(this, filter: filter, rebuild: true);
-//   }
-// }
-
 /// A widget that rebuilds when its associated [GetxController] updates.
 ///
 /// This is a convenience widget that wraps a [Binder] and [Builder]
@@ -112,7 +106,6 @@ class GetBuilder<T extends GetxController> extends StatelessWidget {
         },
       ),
     );
-    // return widget.builder(controller!);
   }
 }
 
@@ -244,7 +237,6 @@ class BindElement<T> extends InheritedElement {
 
   bool? _isCreator = false;
   bool? _needStart = false;
-  bool _wasStarted = false;
   VoidCallback? _remove;
   Object? _filter;
 
@@ -264,6 +256,21 @@ class BindElement<T> extends InheritedElement {
 
         _controllerBuilder = () => Get.find<T>(tag: widget.tag);
       } else {
+        if (widget.create == null && widget.init == null) {
+          final tag = widget.tag == null ? '' : ' with tag "${widget.tag}"';
+          throw FlutterError.fromParts([
+            ErrorSummary('GetBuilder<$T> could not find a "$T"$tag.'),
+            ErrorDescription(
+              'No "$T"$tag is registered, and no `init:` was passed to '
+              'create one.',
+            ),
+            ErrorHint(
+              'Register it before this widget builds, with Get.put<$T>(...), '
+              'Get.lazyPut<$T>(...) or a GetInWidget above this GetBuilder, '
+              'or pass `init: $T()`.',
+            ),
+          ]);
+        }
         _controllerBuilder = () =>
             widget.create?.call(this) ?? widget.init?.call();
         _isCreator = true;
@@ -280,9 +287,6 @@ class BindElement<T> extends InheritedElement {
       } else {
         _controllerBuilder = widget.init;
       }
-      _controllerBuilder =
-          (widget.create != null ? () => widget.create!.call(this) : null) ??
-          widget.init;
       _isCreator = true;
       _needStart = true;
     }
@@ -301,7 +305,6 @@ class BindElement<T> extends InheritedElement {
     if ((_needStart ?? false) && localController is GetLifeCycleMixin) {
       localController.onStart();
       _needStart = false;
-      _wasStarted = true;
     }
 
     if (localController is GetxController) {
@@ -360,13 +363,16 @@ class BindElement<T> extends InheritedElement {
 
   @override
   void update(Binder<T> newWidget) {
-    final oldNotifier = widget.id;
-    final newNotifier = newWidget.id;
-    if (oldNotifier != newNotifier && _wasStarted) {
+    final oldWidget = widget;
+    widget.didUpdateWidget?.call(oldWidget, this);
+    super.update(newWidget);
+    // Re-subscribe after `super.update`, so `widget.id` is the new id. This
+    // used to run before it (subscribing to the old id again) and only for
+    // locally created controllers, so a GetBuilder whose `id` changed kept
+    // listening to the old group.
+    if (oldWidget.id != newWidget.id && _controller != null) {
       _subscribeToController();
     }
-    widget.didUpdateWidget?.call(widget, this);
-    super.update(newWidget);
   }
 
   @override
@@ -380,11 +386,7 @@ class BindElement<T> extends InheritedElement {
     if (_dirty) {
       notifyClients(widget);
     }
-    // return Notifier.instance.notifyAppend(
-    //   NotifyData(
-    //       disposers: disposers, updater: getUpdate, throwException: false),
     return super.build();
-    //);
   }
 
   /// Marks the element as dirty and schedules a rebuild.

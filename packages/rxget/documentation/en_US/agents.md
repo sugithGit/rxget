@@ -1,0 +1,466 @@
+# rxget for AI Coding Agents
+
+This page is written for AI coding agents (Claude Code, Cursor, Copilot,
+Codex, …) generating or editing Flutter code that uses **rxget**. It is
+deliberately prescriptive: follow the templates and rules exactly and the code
+will compile, pass the lints, dispose correctly and be testable.
+
+Humans: this is also the shortest complete summary of the rules.
+
+- [Identify the library first](#identify-the-library-first)
+- [Hard rules](#hard-rules)
+- [Canonical file layout](#canonical-file-layout)
+- [Templates](#templates)
+  - [State + controller (hand-written)](#state--controller-hand-written)
+  - [State + controller (generated)](#state--controller-generated)
+  - [Screen with scoped controller](#screen-with-scoped-controller)
+  - [View](#view)
+  - [Side effects](#side-effects)
+  - [App-wide service](#app-wide-service)
+  - [Test](#test)
+- [Decision tables](#decision-tables)
+- [APIs that do not exist in rxget](#apis-that-do-not-exist-in-rxget)
+- [Common mistakes and their fixes](#common-mistakes-and-their-fixes)
+- [Verification loop](#verification-loop)
+- [Checklist before you finish](#checklist-before-you-finish)
+
+---
+
+## Identify the library first
+
+- `import 'package:rxget/rxget.dart';` → rxget. Use this guide.
+- `import 'package:get/get.dart';` → GetX. **Do not** apply GetX knowledge to
+  rxget code, and do not mix the two imports in one file.
+- rxget looks like GetX but **removes** routing, dialogs, `GetView`, `GetX<T>`,
+  `ObxValue`, `StateMixin`, `Bindings`, `Get.putAsync`, `Get.create`, and
+  **requires** a private typed state on every `GetxController`.
+
+## Hard rules
+
+1. **Every reactive value (`.obs`, `Rx…`) is a private, `final` field of a
+   private class that `extends GetxState`.** Never in a controller, widget,
+   service, or at top level.
+2. **The state class is private** (`_FooState`) and lives in the **same
+   library** as its controller (same file, or a `part` of it). `GetxController`
+   asserts this.
+3. **`GetxState.onClose()` closes every `Rx` the state declares**, exactly once.
+4. **The controller is `GetxController<_FooState>` and declares
+   `@override final state = _FooState();`** — a field, never a getter that
+   constructs a new instance.
+5. **Only the controller writes state** (`state._x.value = …`). Views and other
+   classes read public getters and call controller methods.
+6. **State exposes plain getters** (`int get count => _count.value;`). Views
+   never see `.value` or an `Rx` type.
+7. **Screen controllers are provided by `GetInWidget`** with
+   `GetIn<T>(() => T(...))`. App-wide services use
+   `Get.put(..., permanent: true)` in `main()`.
+8. **Resolve controllers with `Get.find<T>()` inside `build`** (or in the
+   factory of another `GetIn`), never in a field initializer.
+9. **Every `Obx`/`Obl` callback reads at least one reactive value
+   synchronously.** Otherwise `ObxError` is thrown.
+10. **Controllers never show UI or navigate.** They set state; an `Obl` in the
+    tree reacts.
+11. **Override `onInit`/`onClose` with `super` calls** (`super.onInit()` first,
+    `super.onClose()` last). Dispose workers, timers, `TextEditingController`s
+    in `onClose()` before `super.onClose()`.
+12. **Async methods return `Future`** so tests can await them, and check
+    `isClosed` after `await` before side effects.
+
+## Canonical file layout
+
+```
+lib/
+  features/
+    profile/
+      profile_controller.dart      # _ProfileState (or `part`) + ProfileController
+      profile_state.dart           # optional: `part of 'profile_controller.dart'`
+      profile_page.dart            # GetInWidget providing ProfileController
+      profile_view.dart            # widgets: Get.find + Obx/GetBuilder/Obl
+      profile_repository.dart      # abstract class + implementation
+test/
+  features/
+    profile/
+      profile_controller_test.dart # unit tests
+      profile_view_test.dart       # widget tests
+```
+
+## Templates
+
+### State + controller (hand-written)
+
+```dart
+// lib/features/profile/profile_controller.dart
+import 'package:flutter/foundation.dart';
+import 'package:rxget/rxget.dart';
+
+import 'profile_repository.dart';
+
+class _ProfileState extends GetxState {
+  final _name = ''.obs;
+  final _tags = <String>[].obs;
+  final _avatar = Rxn<String>();
+  final _loading = false.obs;
+  final _error = Rxn<String>();
+  bool isEditing = false; // plain: GetBuilder + update()
+
+  String get name => _name.value;
+  List<String> get tags => _tags;
+  String? get avatar => _avatar.value;
+  bool get loading => _loading.value;
+  String? get error => _error.value;
+
+  @override
+  void onClose() {
+    _name.close();
+    _tags.close();
+    _avatar.close();
+    _loading.close();
+    _error.close();
+  }
+}
+
+class ProfileController extends GetxController<_ProfileState> {
+  ProfileController(this._repo);
+  final ProfileRepository _repo;
+
+  @override
+  final state = _ProfileState();
+
+  @override
+  void onInit() {
+    super.onInit();
+    load();
+  }
+
+  Future<void> load() async {
+    state._loading.value = true;
+    state._error.value = null;
+    try {
+      final p = await _repo.fetch();
+      if (isClosed) return;
+      state._name.value = p.name;
+      state._tags.assignAll(p.tags);
+      state._avatar.value = p.avatarUrl;
+    } catch (e) {
+      state._error.value = '$e';
+    } finally {
+      state._loading.value = false;
+    }
+  }
+
+  void rename(String v) => state._name.value = v;
+  void addTag(String t) => state._tags.add(t);
+  void clearError() => state._error.value = null;
+
+  void toggleEditing() {
+    state.isEditing = !state.isEditing;
+    update();
+  }
+}
+```
+
+### State + controller (generated)
+
+Use when the project has `rxget_annotation` + `rxget_generator`.
+
+```dart
+// lib/features/counter/counter_controller.dart
+import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart';
+
+part 'counter_controller.g.dart';
+
+@getxState
+class CounterState {               // public schema; the generator emits _CounterState
+  CounterState({this.count = 0, this.title = 'Counter', this.isEditing = false});
+  int count;                       // → final Rx<int> _count + get/set count
+  String title;                    // → final Rx<String> _title + get/set title
+  @update
+  bool isEditing;                  // → plain bool (use update())
+}
+
+class CounterController extends GetxController<_CounterState> {
+  @override
+  final state = _CounterState();
+
+  void increment() => state._count.value++;
+  void toggleEditing() {
+    state.isEditing = !state.isEditing;
+    update();
+  }
+}
+```
+
+Then run `dart run build_runner build --delete-conflicting-outputs`. Never edit
+`*.g.dart` by hand. Nullable fields become `Rxn<T>`; `List`/`Map`/`Set` become
+`RxList`/`RxMap`/`RxSet`. A `const []` default produces an unmodifiable list —
+replace the value (`state._items.value = [...state.items, x]`) instead of
+calling `add`.
+
+### Screen with scoped controller
+
+```dart
+// lib/features/profile/profile_page.dart
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return GetInWidget(
+      dependencies: [
+        GetIn<ProfileRepository>(() => HttpProfileRepository(Get.find())),
+        GetIn<ProfileController>(() => ProfileController(Get.find())),
+      ],
+      child: const ProfileView(),
+    );
+  }
+}
+```
+
+Keep the `build` that creates `GetInWidget` free of reactive reads or
+`Theme.of`/`MediaQuery.of` lookups so it does not rebuild; a rebuilt parent
+hands `GetInWidget` new `GetIn` objects that will not delete the controller on
+unmount.
+
+### View
+
+```dart
+// lib/features/profile/profile_view.dart
+class ProfileView extends StatelessWidget {
+  const ProfileView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Get.find<ProfileController>();
+    return Scaffold(
+      appBar: AppBar(title: Obx(() => Text(c.state.name))),
+      body: Obx(() {
+        final s = c.state;
+        if (s.loading) return const Center(child: CircularProgressIndicator());
+        if (s.error != null) return Center(child: Text(s.error!));
+        return ListView(children: [for (final t in s.tags) Text(t)]);
+      }),
+      floatingActionButton: GetBuilder<ProfileController>(
+        autoRemove: false, // lifetime is owned by GetInWidget
+        builder: (c) => FloatingActionButton(
+          onPressed: c.toggleEditing,
+          child: Icon(c.state.isEditing ? Icons.check : Icons.edit),
+        ),
+      ),
+    );
+  }
+}
+```
+
+### Side effects
+
+```dart
+Obl(
+  () {
+    final error = c.state.error;
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      c.clearError();
+    }
+  },
+  child: const ProfileForm(),
+)
+```
+
+Reactions that do not need the tree (persist, refetch) are
+[workers](workers.md) created in `onInit` and disposed in `onClose`.
+
+### App-wide service
+
+```dart
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance(); // no Get.putAsync
+  Get.put<SharedPreferences>(prefs, permanent: true);
+  Get.put<HttpClient>(HttpClient(), permanent: true);
+  runApp(const App());
+}
+```
+
+### Test
+
+```dart
+// test/features/profile/profile_controller_test.dart
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rxget/rxget.dart';
+import 'package:my_app/features/profile/profile_controller.dart';
+import 'package:my_app/features/profile/profile_repository.dart';
+
+class FakeProfileRepository implements ProfileRepository {
+  Profile result = const Profile(name: 'Ann', tags: ['a'], avatarUrl: null);
+  Object? error;
+
+  @override
+  Future<Profile> fetch() async {
+    if (error != null) throw error!;
+    return result;
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  tearDown(() {
+    Get.deleteAll(force: true); // runs onClose()
+    Get.reset();                // clears the registry
+  });
+
+  test('load fills state', () async {
+    final c = Get.put(ProfileController(FakeProfileRepository()));
+    await c.load();
+    expect(c.state.name, 'Ann');
+    expect(c.state.loading, isFalse);
+  });
+
+  test('load records error', () async {
+    final repo = FakeProfileRepository()..error = Exception('x');
+    final c = Get.put(ProfileController(repo));
+    await c.load();
+    expect(c.state.error, contains('x'));
+  });
+
+  testWidgets('screen shows name and disposes on exit', (tester) async {
+    Get.put<ProfileRepository>(FakeProfileRepository());
+    await tester.pumpWidget(MaterialApp(
+      home: GetInWidget(
+        dependencies: [GetIn<ProfileController>(() => ProfileController(Get.find()))],
+        child: const ProfileView(),
+      ),
+    ));
+    await tester.pump();
+    expect(find.text('Ann'), findsWidgets);
+
+    final c = Get.find<ProfileController>();
+    await tester.pumpWidget(const SizedBox());
+    expect(c.isClosed, isTrue);
+  });
+}
+```
+
+Testing facts agents get wrong:
+
+- Tests **cannot** write `state._x` (private to another library). Drive state
+  through controller methods, constructor parameters and fakes.
+- `Get.reset()` does **not** call `onClose()`; pair it with
+  `Get.deleteAll(force: true)`.
+- `Get.put` does not overwrite; register fakes **before** the code under test
+  registers the real thing, or use `Get.replace`.
+- `onReady()` never runs in plain `test()`; it needs a frame (`testWidgets`).
+- Workers deliver asynchronously: `await Future<void>.delayed(Duration.zero)`.
+- `Obx`/`GetBuilder` changes need `await tester.pump()`.
+- Debounce/interval timers must be flushed (`pump(duration)`) or the controller
+  disposed **inside** the `testWidgets` body.
+
+Full guide: [testing.md](testing.md).
+
+## Decision tables
+
+**Which widget?**
+
+| Need | Use |
+| ---- | --- |
+| Show reactive values | `Obx(() => …)` around the smallest widget |
+| Show plain fields updated with `update()` | `GetBuilder<T>(builder: (c) => …)` |
+| Rebuild only one section on `update()` | `GetBuilder<T>(id: 'x', …)` + `update(['x'])` |
+| Snackbar / dialog / navigation on state change | `Obl(() { … }, child: …)` |
+| Provide a controller to a screen | `GetInWidget(dependencies: [GetIn<T>(() => T())], child: …)` |
+| Widget-local UI state (hover, animation) | `StatefulWidget` |
+
+**Which registration?**
+
+| Need | Use |
+| ---- | --- |
+| Screen/subtree controller | `GetIn<T>(() => T())` in `GetInWidget` |
+| Must start immediately (timer, fetch before any `find`) | `GetIn<T>(…, lazy: false)` |
+| App-lifetime service | `Get.put<T>(…, permanent: true)` in `main()` |
+| Created on first use, app-wide | `Get.lazyPut<T>(() => …)` |
+| Re-creatable after delete | `Get.lazyPut(…, fenix: true)` |
+| New instance per lookup | `Get.spawn<T>(() => …)` |
+| Several instances of one type | `tag:` on `GetIn`/`put`/`find`/`GetBuilder` |
+| Async construction | `await` it, then `Get.put` |
+
+**Which controller base?**
+
+| Has UI state? | Use |
+| ------------- | --- |
+| Yes (any `Rx` or `update()` fields) | `GetxController<_State>` |
+| No, needs lifecycle only | `RxController` |
+| No, no lifecycle | a plain class |
+
+## APIs that do not exist in rxget
+
+Do not generate any of these:
+
+`GetMaterialApp`, `GetCupertinoApp`, `Get.to`, `Get.toNamed`, `Get.off*`,
+`Get.back`, `Get.arguments`, `GetPage`, `GetMiddleware`, `Get.snackbar`,
+`Get.dialog`, `Get.bottomSheet`, `Get.defaultDialog`, `Get.context`,
+`GetConnect`, `GetSocket`, `Translations`, `.tr`, `Get.updateLocale`,
+`Get.changeTheme`, `Get.isDarkMode`, `Get.width`, `context.width`, `GetUtils`,
+`GetPlatform`, `GetStorage`, `Bindings`, `BindingsBuilder`, `Get.putAsync`,
+`Get.create`, `Get.testMode`, `GetView`, `GetWidget`, `GetX<T>` (the widget),
+`ObxValue`, `Observer`, `ValueBuilder`, `MixinBuilder`, `GetResponsiveView`,
+`StateMixin`, `RxStatus`, `GetStatus`, `.obx(…)`, `change(…)`,
+`SuperController`, `FullLifeCycleController`, `FullLifeCycleMixin`,
+`GetSingleTickerProviderStateMixin`, `GetTickerProviderStateMixin`,
+an un-parameterised `GetxController`.
+
+## Common mistakes and their fixes
+
+| Mistake | Why it breaks | Fix |
+| ------- | ------------- | --- |
+| `class CounterController extends GetxController { final count = 0.obs; }` | No type argument → assertion; `Rx` outside `GetxState` (lint) | Move fields into `_CounterState`; `GetxController<_CounterState>` |
+| `class CounterState extends GetxState` (public) | Assertion + `getx_state_must_be_private` | Rename to `_CounterState` |
+| `final count = 0.obs;` inside a state | `avoid_public_rx_declaration`; views can write it | `final _count = 0.obs; int get count => _count.value;` |
+| `_CounterState get state => _CounterState();` | New state on every access: writes vanish, UI never updates, wrong object closed | `@override final state = _CounterState();` |
+| `onClose()` forgets a field | Leak; listeners never released | Close every `Rx`; or use the generator |
+| Overriding `onClose` without `super.onClose()` | State is never closed | Call `super.onClose()` last |
+| `Obx(() => Text(c.state.isEditing.toString()))` where `isEditing` is plain | No reactive read → `ObxError` / never updates | Make it `Rx`, or use `GetBuilder` + `update()` |
+| `final n = c.state.count; Obx(() => Text('$n'))` | Read outside the builder → `ObxError` | Read inside: `Obx(() => Text('${c.state.count}'))` |
+| `Obx(() => ListView.builder(itemBuilder: (_, i) => Text(c.state.items[i])))` only | `itemBuilder` runs outside the `Obx` scope | Read `items.length` in the builder, or `Obx` per item |
+| Mutating a model inside `Rx<User>` | Same reference → no notification | `copyWith` + assign, or `refresh()` |
+| `RxList<int>()` then `.add` | Default is a const unmodifiable list | `<int>[].obs` |
+| Calling `Get.snackbar` / navigating in a controller | API removed | Set state; react with `Obl` |
+| `Get.find` in a widget's field initializer | May run before `GetInWidget.initState` | `Get.find` inside `build` |
+| `Get.put(controller)` in `build` | Second call is ignored; controller never deleted | `GetInWidget` |
+| `GetBuilder` as first resolver of a lazy `GetIn` controller | Deletes it on unmount while the scope lives | `autoRemove: false`, or `lazy: false` |
+| `tearDown(Get.reset)` expecting disposal | `reset` does not call `onClose()` | `Get.deleteAll(force: true); Get.reset();` |
+| Writing `c.state._x.value = …` in a test | Private to another library — does not compile | Use controller methods / fakes |
+| `import 'package:get/get.dart'` next to rxget | Name collisions | Use only `package:rxget/rxget.dart` |
+
+## Verification loop
+
+Run these after every change and fix everything they report:
+
+```bash
+dart run build_runner build --delete-conflicting-outputs   # if the project uses rxget_generator
+dart format .
+flutter analyze        # includes rxget_lint if the plugin is configured
+flutter test
+```
+
+`rxget_lint` (configured via `plugins:` in `analysis_options.yaml`) reports:
+
+- `getx_state_must_be_private` — quick fix: add `_` prefix.
+- `avoid_public_rx_declaration` — quick fix: add `_` prefix (then update
+  references and add a getter).
+- `avoid_rx_outside_getx_state` — move the field into a `GetxState`.
+
+Do not silence these with `// ignore:` unless the user asks.
+
+## Checklist before you finish
+
+- [ ] Only `package:rxget/rxget.dart` imported; no removed GetX APIs.
+- [ ] Each controller: `GetxController<_XState>` + `@override final state = _XState();`.
+- [ ] Each `Rx`: `final`, private, inside a private `GetxState`, closed in its `onClose()`.
+- [ ] Views read getters only; all writes are controller methods.
+- [ ] Screen controllers provided by `GetInWidget`; services `permanent` in `main()`.
+- [ ] Every `Obx`/`Obl` reads a reactive value synchronously.
+- [ ] `onInit`/`onClose` overrides call `super`; workers and controllers disposed.
+- [ ] Generated files rebuilt; `flutter analyze` and `flutter test` pass.
+- [ ] Tests added: controller unit tests, a widget test per screen, teardown
+      with `Get.deleteAll(force: true); Get.reset();`.

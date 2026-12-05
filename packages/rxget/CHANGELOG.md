@@ -1,3 +1,50 @@
+## Unreleased — correctness & performance
+
+### Fixed
+* `GetInWidget` leaked its dependencies when its parent rebuilt: `dispose` read
+  the *new* `GetIn` objects (which never registered anything) and deleted
+  nothing. It now disposes exactly what it registered, in reverse order.
+* After a worker (`ever`, `once`, `debounce`, `interval`) or any `listen`
+  subscription was cancelled, later `listen`/`ever` calls on the same variable
+  never received events. The stream bridge is now re-attached on every new
+  subscriber.
+* `bindStream` called outside an `Obx` build (e.g. in `onInit`) never cancelled
+  its subscription. It is now cancelled when the variable is closed.
+* `Get.resetInstance()` / `Get.reset()` cleared the registry without calling
+  `onClose()`, leaking workers, streams and Rx variables between tests.
+* Registry keys were `"$Type$tag"`, so `Foo` tagged `"Bar"` collided with a
+  type named `FooBar`. Keys are now `(Type, tag)` records.
+* `rx.trigger(v)` with an unchanged value did not rebuild `Obx`/`GetBuilder`;
+  `rx.update((m) => m..field = x)` did not notify after the first in-place
+  mutation. Both now always notify.
+* Writing to an Rx inside an `Obx` builder subscribed that `Obx` to the
+  variable it wrote.
+* `onReady()` ran one frame after `onClose()` when a controller was deleted
+  before the next frame.
+* `GetBuilder` whose `id` changed kept listening to the old id.
+* A second `close()` on an Rx now reports "was closed twice" instead of
+  "was used after being closed".
+
+### Improved
+* `Get.find` does one hash lookup and builds no strings (~17× faster in a
+  micro-benchmark).
+* `Obx` rebuilds skip re-checking subscriptions that already exist (~2.4×
+  faster when many `Obx` widgets observe one variable).
+* Reactive variables no longer carry the grouped-listener fields that only
+  `GetxController.update([ids])` uses; `ListNotifier.dispose()` now releases
+  both single and grouped listeners.
+* Clearer errors: `Get.find` on a missing type says how to register it;
+  `GetBuilder<T>` with no registered controller and no `init` throws a
+  `FlutterError` explaining the fix instead of a type cast error; `Get.put`
+  on an already registered type logs (debug only) that the new instance was
+  ignored.
+* "Not registered" lookups from `isPrepared` no longer log as errors.
+
+### Deprecated / removed
+* `clearRouteBindings` on `reset`/`resetInstance` (no effect), the `key:`
+  string parameter on `delete`/`reload`.
+* Removed the internal `firstRebuild`/`sentToStream` fields from Rx types.
+
 ## 1.0.0
 
 * Release of the rxget package with the public API and dependency metadata aligned for pub.dev publication.
@@ -8,6 +55,16 @@
 * Improved: the "used after close" error on a reactive variable now names the variable, the line it was declared on and the line that closed it, instead of only reporting `A RxInt was used after being disposed`. No new errors are thrown — only the existing ones say more.
 * Added: `RxLifecycleDebug` to control that debug-only tracking — `captureStackTraces` (on by default in debug builds) and `stackFrameCount`.
 * Added: `debugLabel` on reactive objects, for naming a variable in those error messages.
+
+### Documentation
+
+* Rewrote the README and the guides in `documentation/en_US` for the current
+  API: `philosophy.md`, `state_management.md`, `widgets.md`, `workers.md`,
+  `dependency_management.md`, `lifecycle.md`, `testing.md`,
+  `migration_from_getx.md`, and `agents.md` (rules and templates for AI coding
+  agents). The old guides described GetX APIs that rxget does not have.
+* Fixed the example controller, which built a new state object on every
+  `state` access.
 
 ### Removed
 
@@ -32,8 +89,8 @@ not work at all.
   and `FullLifeCycleMixin`. **None of these could be constructed:** they
   extended the bare `GetxController`, which resolves to
   `GetxController<GetxState>`, so the private-state assertion rejected them in
-  every debug build. Use `GetxController<_State> with StateMixin<T>` and
-  Flutter's own `WidgetsBindingObserver` instead.
+  every debug build. Use `GetxController<_State>` with Flutter's own
+  `WidgetsBindingObserver` instead.
 * Removed `ScrollMixin` and the ticker mixins
   (`GetSingleTickerProviderStateMixin`, `GetTickerProviderStateMixin`) — a
   `ScrollController` helper and animation plumbing, neither of which is state
