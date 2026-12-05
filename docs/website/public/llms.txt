@@ -30,7 +30,11 @@ Core rules: every reactive variable is a private field of a private `_XState ext
 ## Migration
 - [Migrating from GetX](/docs/migration)
 - [Breaking Changes](/docs/breaking-changes)
+- [Benchmarks](/docs/benchmarks): measured vs GetX, Bloc, Riverpod, MobX (release mode)
 - [vs GetX](/docs/compare/getx)
+- [vs Bloc](/docs/compare/bloc)
+- [vs Riverpod](/docs/compare/riverpod)
+- [vs MobX](/docs/compare/mobx)
 
 ## Reference
 - [API Reference](/docs/api-reference)

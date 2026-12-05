@@ -52,6 +52,14 @@ export default function PerformancePage() {
         </p>
       </Callout>
 
+      <Callout variant="tip" title="Looking for rxget vs GetX, Bloc, Riverpod and MobX?">
+        <p>
+          This page is about rxget&apos;s own internals. The release-mode,
+          library-against-library numbers are on{" "}
+          <a href="/docs/benchmarks">Benchmarks</a>.
+        </p>
+      </Callout>
+
       <h2>Methodology</h2>
       <ul>
         <li>Apple M4, Flutter 3.41.6 stable, debug JIT, assertions enabled.</li>

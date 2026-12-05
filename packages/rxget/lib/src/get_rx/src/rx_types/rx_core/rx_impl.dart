@@ -100,24 +100,6 @@ mixin RxObjectMixin<T> on GetListenable<T> {
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
   int get hashCode => value.hashCode;
 
-  /// Updates the [value] and adds it to the stream, updating the observer
-  /// Widget, only if it's different from the previous value.
-  ///
-  /// Writes after [close] are ignored, so an async result that lands after its
-  /// controller was disposed does not throw.
-  @override
-  set value(T val) {
-    if (isDisposed) {
-      return;
-    }
-    // Compared against the untracked value: reading `value` here would
-    // subscribe an Obx that writes during build to the variable it writes.
-    if (untrackedValue == val) {
-      return;
-    }
-    super.value = val;
-  }
-
   /// Returns a [StreamSubscription] similar to [listen], but with the
   /// added benefit that it primes the stream with the current [value], rather
   /// than waiting for the next [value]. This should not be called in [onInit]
@@ -149,22 +131,8 @@ mixin RxObjectMixin<T> on GetListenable<T> {
   /// binding from a controller's `onInit` no longer leaks the source stream.
   void bindStream(Stream<T> stream) {
     final sub = stream.listen((va) => value = va);
-    (_boundSubscriptions ??= <StreamSubscription<T>>[]).add(sub);
+    addBoundSubscription(sub);
     reportAdd(sub.cancel);
-  }
-
-  List<StreamSubscription<T>>? _boundSubscriptions;
-
-  @override
-  void close() {
-    final subs = _boundSubscriptions;
-    _boundSubscriptions = null;
-    if (subs != null) {
-      for (final sub in subs) {
-        sub.cancel();
-      }
-    }
-    super.close();
   }
 }
 

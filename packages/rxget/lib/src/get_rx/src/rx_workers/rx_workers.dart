@@ -37,77 +37,13 @@ class Workers {
   }
 }
 
-/// Subscribes [onChange] to [listener] and returns the function that
-/// unsubscribes it.
-///
-/// Workers attach straight to the variable's listener list instead of going
-/// through a broadcast stream (no `StreamController`, no event objects).
-///
-/// Delivery timing is the same as in 1.0.0: the value is captured at the
-/// write, and [onChange] runs in a microtask right after it, in write order.
-/// That keeps `condition` closures and code that awaits after a write
-/// behaving exactly as before. Changes still queued when the worker is
-/// disposed are dropped, as a cancelled stream subscription drops them.
-///
-/// Error and done events only exist on the stream, so when [onError] or
-/// [onDone] is given the worker listens to the stream instead.
-Future<void> Function() _subscribe<T>(
-  GetListenable<T> listener,
-  void Function(T value) onChange, {
-  Function? onError,
-  void Function()? onDone,
-  bool? cancelOnError,
-}) {
-  if (onError != null || onDone != null) {
-    return listener
-        .listen(
-          onChange,
-          onError: onError,
-          onDone: onDone,
-          cancelOnError: cancelOnError,
-        )
-        .cancel;
-  }
-  // Like a stream subscription: runs in the zone it was created in, and an
-  // error thrown by the callback goes to that zone instead of stopping
-  // delivery.
-  final deliver = Zone.current.bindUnaryCallbackGuarded<T>(onChange);
-  var cancelled = false;
-  List<T>? queued;
-
-  void flush() {
-    final batch = queued!;
-    queued = null;
-    for (final value in batch) {
-      if (cancelled) {
-        return;
-      }
-      deliver(value);
-    }
-  }
-
-  final remove = listener.addListener(() {
-    final value = listener.untrackedValue;
-    final pending = queued;
-    if (pending == null) {
-      queued = <T>[value];
-      scheduleMicrotask(flush);
-    } else {
-      pending.add(value);
-    }
-  });
-  return () async {
-    cancelled = true;
-    remove();
-  };
-}
-
 ///
 /// Called every time [listener] changes. As long as the [condition]
 /// returns true.
 ///
 /// [callback] runs in a microtask after each change, with the value that
-/// change wrote.
+/// change wrote. [condition] (a `bool` or a `bool Function()`) is evaluated
+/// at that moment.
 ///
 /// ```dart
 /// class _CountController extends GetxController<_CountState> {
@@ -131,18 +67,21 @@ Worker ever<T>(
   void Function()? onDone,
   bool? cancelOnError,
 }) {
-  final cancel = _subscribe<T>(
-    listener,
-    (value) {
-      if (_conditional(condition)) {
-        callback(value);
-      }
-    },
-    onError: onError,
-    onDone: onDone,
-    cancelOnError: cancelOnError,
-  );
-  return Worker(cancel, '[ever]');
+  if (onError != null || onDone != null) {
+    return _streamWorker<T>(
+      listener,
+      (value) {
+        if (_conditional(condition)) {
+          callback(value);
+        }
+      },
+      '[ever]',
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+  return _ListenerWorker<T>(listener, callback, condition, '[ever]');
 }
 
 /// Similar to [ever], but takes a list of [listeners], the condition
@@ -157,36 +96,36 @@ Worker everAll(
   void Function()? onDone,
   bool? cancelOnError,
 }) {
-  void onChange(Object? value) {
-    if (_conditional(condition)) {
-      callback(value);
-    }
-  }
-
-  final cancels = <Future<void> Function()>[
+  final useStream = onError != null || onDone != null;
+  final parts = <Worker>[
     for (final rx in listeners)
-      if (rx is GetListenable)
-        _subscribe<Object?>(
+      if (!useStream && rx is GetListenable)
+        _ListenerWorker<Object?>(
           rx as GetListenable<Object?>,
-          onChange,
+          callback,
+          condition,
+          '[everAll]',
+        )
+      else
+        _streamWorker<Object?>(
+          rx,
+          (value) {
+            if (_conditional(condition)) {
+              callback(value);
+            }
+          },
+          '[everAll]',
           onError: onError,
           onDone: onDone,
           cancelOnError: cancelOnError,
-        )
-      else
-        rx
-            .listen(
-              onChange,
-              onError: onError,
-              onDone: onDone,
-              cancelOnError: cancelOnError,
-            )
-            .cancel,
+        ),
   ];
 
   Future<void> cancel() async {
-    for (final c in cancels) {
-      await c();
+    for (final part in parts) {
+      part
+        .._disposed = true
+        .._cancel();
     }
   }
 
@@ -211,9 +150,9 @@ Worker once<T>(
   void Function()? onDone,
   bool? cancelOnError,
 }) {
-  late final Worker ref;
-  return ref = Worker(
-    _subscribe<T>(
+  if (onError != null || onDone != null) {
+    late final Worker ref;
+    return ref = _streamWorker<T>(
       listener,
       (value) {
         if (ref._disposed || !_conditional(condition)) {
@@ -222,12 +161,128 @@ Worker once<T>(
         ref.dispose();
         callback(value);
       },
+      '[once]',
       onError: onError,
       onDone: onDone,
       cancelOnError: cancelOnError,
-    ),
+    );
+  }
+  return _ListenerWorker<T>(
+    listener,
+    callback,
+    condition,
     '[once]',
+    once: true,
   );
+}
+
+/// A worker on the variable's stream. Only used when `onError`/`onDone` is
+/// given, since error and done events only exist on the stream.
+Worker _streamWorker<T>(
+  RxInterface<T> listener,
+  void Function(T value) onData,
+  String type, {
+  Function? onError,
+  void Function()? onDone,
+  bool? cancelOnError,
+}) {
+  final sub = listener.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+  return Worker(sub.cancel, type);
+}
+
+/// Shared no-op for workers that cancel themselves in [Worker._cancel].
+Future<void> _noCancel() async {}
+
+/// A worker attached directly to a variable's listener list.
+///
+/// One object per worker, registered through a single method tear-off: no
+/// stream, no `StreamController`, no per-event objects, and no chain of
+/// closures. Delivery matches 1.0.0 (when workers went through a stream):
+///
+/// * the value is captured at the write, and delivered in a microtask after
+///   it, in write order (several writes in one turn share one microtask);
+/// * the `condition` is evaluated at delivery;
+/// * the callback runs in the zone the worker was created in, and an error it
+///   throws goes to that zone without stopping later deliveries;
+/// * values still queued when the worker is disposed are dropped.
+class _ListenerWorker<T> extends Worker {
+  _ListenerWorker(
+    this._source,
+    this._callback,
+    this._condition,
+    String type, {
+    bool once = false,
+  }) : _zone = Zone.current,
+       _once = once,
+       _always = _condition == null || identical(_condition, true),
+       super(_noCancel, type) {
+    _source.addListener(_onNotify);
+  }
+
+  final GetListenable<T> _source;
+  final WorkerCallback<T> _callback;
+  final Object? _condition;
+  final Zone _zone;
+  final bool _once;
+
+  /// The condition is the default `true` (or `null`): skip evaluating it.
+  final bool _always;
+
+  /// Values written since the last delivery, or `null` when none are queued.
+  List<T>? _queued;
+
+  void _onNotify() {
+    final value = _source.untrackedValue;
+    final queued = _queued;
+    if (queued == null) {
+      _queued = <T>[value];
+      // Scheduled in the worker's zone, so the whole batch runs there with
+      // one zone switch instead of one per value.
+      _zone.scheduleMicrotask(_flush);
+    } else {
+      queued.add(value);
+    }
+  }
+
+  void _flush() {
+    final batch = _queued;
+    _queued = null;
+    if (batch == null) {
+      return;
+    }
+    final callback = _callback;
+    for (var i = 0; i < batch.length; i++) {
+      if (_disposed) {
+        return;
+      }
+      if (!_always && !_conditional(_condition)) {
+        continue;
+      }
+      if (_once) {
+        dispose();
+      }
+      // Like a stream subscription: an error thrown by the callback goes to
+      // the worker's zone, and later values are still delivered.
+      try {
+        callback(batch[i]);
+      } on Object catch (error, stack) {
+        _zone.handleUncaughtError(error, stack);
+      }
+    }
+  }
+
+  @override
+  void _cancel() {
+    _queued = null;
+    if (!_source.isDisposed) {
+      _source.removeListener(_onNotify);
+    }
+  }
 }
 
 /// Handle to a running worker ([ever], [everAll], [once]).
@@ -252,9 +307,12 @@ class Worker {
     if (!Get.isLogEnable) {
       return;
     }
-    // Subclasses log under their own name.
-    // ignore: no_runtimetype_tostring
-    Get.log('$runtimeType $type $msg');
+    Get.log('Worker $type $msg');
+  }
+
+  /// Stops whatever this worker is subscribed to.
+  void _cancel() {
+    worker();
   }
 
   void dispose() {
@@ -262,7 +320,7 @@ class Worker {
       return;
     }
     _disposed = true;
-    worker();
+    _cancel();
     _log('disposed');
   }
 

@@ -16,13 +16,19 @@ depends on nothing but the Flutter SDK.
 - **State is owned.** Every reactive value lives in a private `GetxState`,
   owned by one controller — the only code that can write it.
 - **Disposal is structural.** `GetxState.onClose()` is abstract and is called by
-  the controller; `GetInWidget` deletes the controllers it registered when its
-  subtree goes away.
+  the controller; `GetInWidget` scopes share one controller and delete it when the
+  last of them goes away.
 - **Lifetimes follow the widget tree**, so they work with any router.
 - **The rules are enforced** by a runtime assertion, lint rules and a code
   generator — not by a style guide.
 - **Familiar.** `.obs`, `Obx`, `GetBuilder`, `Get.put`/`Get.find`, workers and
   `onInit`/`onClose` work as they do in GetX.
+- **Measured, not claimed.** In a release-mode comparison against GetX, Bloc,
+  Riverpod and MobX, rxget's `Get.find` is ~31× faster than GetX's, its
+  notifications are 3–32× faster than Bloc, Riverpod and MobX, and it adds no
+  packages beyond the Flutter SDK. GetX still wins raw notification speed, and
+  Bloc uses less memory per object. Full table:
+  [packages/rxget/README.md#performance](packages/rxget/README.md#performance).
 
 ## Packages
 

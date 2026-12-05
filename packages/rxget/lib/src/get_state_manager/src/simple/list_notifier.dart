@@ -201,10 +201,36 @@ class ListNotifier extends Listenable
 /// `GetxController.update([ids])` needs).
 class ListNotifierSingle = Listenable with ListNotifierSingleMixin;
 
+/// Debug-only details of a notifier, allocated only when one is needed (a
+/// [ListNotifierSingleMixin.debugLabel] is set, or a stack trace is captured
+/// in debug mode). Keeps every reactive object one field smaller in release.
+class _NotifierDebugInfo {
+  _NotifierDebugInfo(this.creationStack);
+  String? label;
+  final StackTrace? creationStack;
+  StackTrace? disposeStack;
+}
+
+/// Marks a disposed notifier in [ListNotifierSingleMixin._rest].
+const List<GetStateUpdate> _disposedMarker = <GetStateUpdate>[];
+
 /// This mixin add to Listenable the addListener, removerListener and
 /// containsListener implementation
 mixin ListNotifierSingleMixin on Listenable {
-  List<GetStateUpdate>? _updaters = <GetStateUpdate>[];
+  // Listener storage, in registration order. The first listener lives in
+  // [_first] and only the second and later ones in [_rest], so the common
+  // cases — no listener, or exactly one — need no list at all: less memory
+  // per reactive object and a direct call on every write. [_rest] is
+  // [_disposedMarker] once disposed, so `isDisposed` is one identity check.
+  GetStateUpdate? _first;
+  List<GetStateUpdate>? _rest;
+
+  _NotifierDebugInfo? _debug = _debugInfoAtCreation();
+
+  static _NotifierDebugInfo? _debugInfoAtCreation() {
+    final stack = debugCaptureLifecycleStack();
+    return stack == null ? null : _NotifierDebugInfo(stack);
+  }
 
   /// An optional name for this object, used in debug messages.
   ///
@@ -215,25 +241,62 @@ mixin ListNotifierSingleMixin on Listenable {
   /// ```dart
   /// final a = 8.obs..debugLabel = 'CounterState.a';
   /// ```
-  String? debugLabel;
+  String? get debugLabel => _debug?.label;
+  set debugLabel(String? value) {
+    (_debug ??= _NotifierDebugInfo(null)).label = value;
+  }
 
-  /// Where this object was created. Captured in debug mode only.
-  final StackTrace? _debugCreationStack = debugCaptureLifecycleStack();
-
-  /// Where [dispose] was called. Captured in debug mode only.
-  StackTrace? _debugDisposeStack;
+  StackTrace? get _debugCreationStack => _debug?.creationStack;
 
   /// Registers a [listener] and returns a [Disposer] to unregister it.
   @override
   Disposer addListener(GetStateUpdate listener) {
     assert(debugAssertNotDisposed('addListener'), 'ListNotifier was disposed');
-    _updaters!.add(listener);
-    return () => _updaters?.remove(listener);
+    _add(listener);
+    return () => _remove(listener);
+  }
+
+  void _add(GetStateUpdate listener) {
+    if (_first == null && _rest == null) {
+      _first = listener;
+    } else {
+      (_rest ??= <GetStateUpdate>[]).add(listener);
+    }
+  }
+
+  /// Removes one registration of [listener]. Safe after dispose.
+  void _remove(GetStateUpdate listener) {
+    final rest = _rest;
+    if (identical(rest, _disposedMarker)) {
+      return;
+    }
+    if (_first == listener) {
+      // Keep registration order: the next listener becomes the first.
+      if (rest == null || rest.isEmpty) {
+        _first = null;
+      } else {
+        _first = rest.removeAt(0);
+      }
+      if (rest != null && rest.isEmpty) {
+        _rest = null;
+      }
+      return;
+    }
+    if (rest != null) {
+      rest.remove(listener);
+      if (rest.isEmpty) {
+        _rest = null;
+      }
+    }
   }
 
   /// Returns `true` if [listener] is currently registered.
   bool containsListener(GetStateUpdate listener) {
-    return _updaters?.contains(listener) ?? false;
+    final rest = _rest;
+    if (identical(rest, _disposedMarker)) {
+      return false;
+    }
+    return _first == listener || (rest != null && rest.contains(listener));
   }
 
   @override
@@ -242,7 +305,7 @@ mixin ListNotifierSingleMixin on Listenable {
       debugAssertNotDisposed('removeListener'),
       'ListNotifier was disposed',
     );
-    _updaters?.remove(listener);
+    _remove(listener);
   }
 
   /// Notifies all registered listeners to trigger a rebuild.
@@ -251,6 +314,12 @@ mixin ListNotifierSingleMixin on Listenable {
     assert(debugAssertNotDisposed('refresh'), 'ListNotifier was disposed');
     _notifyUpdate();
   }
+
+  /// Notifies all listeners without the debug use-after-close check. For
+  /// subclasses whose write path has already checked [isDisposed].
+  @protected
+  @pragma('vm:prefer-inline')
+  void notifyListenersUnchecked() => _notifyUpdate();
 
   /// Reports a read access to the [Notifier] system so reactive widgets can track dependencies.
   @protected
@@ -264,30 +333,29 @@ mixin ListNotifierSingleMixin on Listenable {
     Notifier.instance.add(disposer);
   }
 
+  @pragma('vm:prefer-inline')
   void _notifyUpdate() {
-    final updaters = _updaters;
-    if (updaters == null) {
+    final rest = _rest;
+    if (rest == null) {
+      // No listener, or exactly one: the case on almost every write.
+      _first?.call();
       return;
     }
-    final length = updaters.length;
-    // A reactive variable is notified on every write, so the two common cases
-    // — nothing is observing it, and exactly one widget is — are worth keeping
-    // allocation-free. Copying only matters when a listener can add or remove
-    // listeners while the list is being walked.
-    if (length == 0) {
+    if (identical(rest, _disposedMarker)) {
       return;
     }
-    if (length == 1) {
-      updaters[0]();
-      return;
-    }
-    for (final element in updaters.toList()) {
-      element();
+    // Several listeners. Walk a snapshot, so a listener that adds or removes
+    // listeners does not disturb this notification.
+    final first = _first;
+    final snapshot = List<GetStateUpdate>.of(rest, growable: false);
+    first?.call();
+    for (final listener in snapshot) {
+      listener();
     }
   }
 
   /// Whether this notifier has been disposed.
-  bool get isDisposed => _updaters == null;
+  bool get isDisposed => identical(_rest, _disposedMarker);
 
   /// Throws a detailed [FlutterError] when this object is used after being
   /// closed, naming the variable (when a [debugLabel] is set), the line it was
@@ -304,7 +372,7 @@ mixin ListNotifierSingleMixin on Listenable {
           member: member,
           label: debugLabel,
           creationStack: _debugCreationStack,
-          disposeStack: _debugDisposeStack,
+          disposeStack: _debug?.disposeStack,
         );
       }
       return true;
@@ -318,15 +386,19 @@ mixin ListNotifierSingleMixin on Listenable {
       debugAssertNotDisposed('listenersLength'),
       'ListNotifier was disposed',
     );
-    return _updaters!.length;
+    return (_first == null ? 0 : 1) + (_rest?.length ?? 0);
   }
 
   /// Disposes all listeners and marks the notifier as disposed.
   @mustCallSuper
   void dispose() {
     assert(debugAssertNotDisposed('close'), 'ListNotifier was disposed');
-    _debugDisposeStack = debugCaptureLifecycleStack();
-    _updaters = null;
+    final stack = debugCaptureLifecycleStack();
+    if (stack != null) {
+      (_debug ??= _NotifierDebugInfo(null)).disposeStack = stack;
+    }
+    _first = null;
+    _rest = _disposedMarker;
   }
 }
 

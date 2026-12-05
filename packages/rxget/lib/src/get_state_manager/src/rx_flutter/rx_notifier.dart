@@ -8,36 +8,58 @@ import '../simple/list_notifier.dart';
 /// A callback that takes no arguments and returns nothing.
 typedef VoidCallback = void Function();
 
+/// Stream-related state of a [GetListenable], allocated on first use. Most
+/// reactive variables are only ever observed by widgets and workers, so they
+/// never pay for these fields.
+class _RxStreams<T> {
+  // Closed by GetListenable.close().
+  // ignore: close_sinks
+  StreamController<T>? controller;
+
+  /// Removes the notification → stream bridge while the stream has
+  /// subscribers.
+  Disposer? bridge;
+
+  /// Subscriptions from `bindStream`, cancelled on close.
+  List<StreamSubscription<Object?>>? bound;
+}
+
 class GetListenable<T> extends ListNotifierSingle implements RxInterface<T> {
   GetListenable(T val) : _value = val;
 
-  StreamController<T>? _controller;
+  T _value;
 
-  /// Removes [_streamListener] while the stream has subscribers.
-  Disposer? _streamDisposer;
+  _RxStreams<T>? _streams;
 
-  /// The broadcast controller behind [stream], [listen] and the workers.
+  /// The broadcast controller behind [stream] and [listen].
   ///
   /// The bridge from notifications to stream events is only attached while
   /// the stream has at least one subscriber, and is re-attached when a new
-  /// subscriber arrives after all previous ones cancelled. (Attaching it once
-  /// and detaching it on the first `onCancel` meant that after a worker was
-  /// disposed, every later `listen`/`ever` on the same variable got nothing.)
-  StreamController<T> get subject =>
-      _controller ??= StreamController<T>.broadcast(
-        onListen: () {
-          if (!isDisposed) {
-            _streamDisposer ??= addListener(_streamListener);
-          }
-        },
-        onCancel: () {
-          _streamDisposer?.call();
-          _streamDisposer = null;
-        },
-      );
+  /// subscriber arrives after all previous ones cancelled.
+  StreamController<T> get subject {
+    final streams = _streams ??= _RxStreams<T>();
+    return streams.controller ??= StreamController<T>.broadcast(
+      onListen: () {
+        if (!isDisposed) {
+          streams.bridge ??= addListener(_streamListener);
+        }
+      },
+      onCancel: () {
+        streams.bridge?.call();
+        streams.bridge = null;
+      },
+    );
+  }
 
   void _streamListener() {
-    _controller?.add(_value);
+    _streams?.controller?.add(_value);
+  }
+
+  /// Keeps [subscription] alive until [close], then cancels it.
+  @protected
+  void addBoundSubscription(StreamSubscription<Object?> subscription) {
+    ((_streams ??= _RxStreams<T>()).bound ??= <StreamSubscription<Object?>>[])
+        .add(subscription);
   }
 
   /// The current value without registering a read with an enclosing
@@ -60,25 +82,37 @@ class GetListenable<T> extends ListNotifierSingle implements RxInterface<T> {
   /// Does nothing after [close], like writes to [value].
   @override
   void refresh() {
-    if (isDisposed) {
-      return;
+    if (!isDisposed) {
+      notifyListenersUnchecked();
     }
-    super.refresh();
   }
 
   /// Notifies listeners even if [newValue] equals the current value.
+  /// Does nothing after [close].
   @protected
   void setValueAndNotify(T newValue) {
+    if (isDisposed) {
+      return;
+    }
     _value = newValue;
-    refresh();
+    notifyListenersUnchecked();
   }
 
   @override
   @mustCallSuper
   void close() {
-    _streamDisposer?.call();
-    _streamDisposer = null;
-    _controller?.close();
+    final streams = _streams;
+    if (streams != null) {
+      _streams = null;
+      final bound = streams.bound;
+      if (bound != null) {
+        for (final sub in bound) {
+          sub.cancel();
+        }
+      }
+      streams.bridge?.call();
+      streams.controller?.close();
+    }
     dispose();
   }
 
@@ -86,24 +120,25 @@ class GetListenable<T> extends ListNotifierSingle implements RxInterface<T> {
     return subject.stream;
   }
 
-  T _value;
-
   @override
   T get value {
     reportRead();
     return _value;
   }
 
-  void _notify() {
-    refresh();
-  }
-
+  /// Sets the value and notifies listeners, if it changed.
+  ///
+  /// Writes after [close] are ignored, so an async result that lands after
+  /// its controller was disposed does not throw. The comparison uses the
+  /// current value without registering a read, so writing to a variable
+  /// inside an `Obx` never subscribes that `Obx` to it.
   set value(T newValue) {
-    if (_value == newValue) {
+    // The hot path: one identity check, one comparison, one direct call.
+    if (isDisposed || _value == newValue) {
       return;
     }
     _value = newValue;
-    _notify();
+    notifyListenersUnchecked();
   }
 
   T? call([T? v]) {

@@ -14,6 +14,7 @@ uses rxget.
 | `packages/rxget_lint` | Analyzer plugin (`analysis_server_plugin`) with 3 rules + 2 quick fixes |
 | `packages/hooks_rxget` | `useGetIn` hook for `flutter_hooks` |
 | `examples/counter_example` | Flutter app using the generator |
+| `benchmarks/state_management_comparison` | Release-mode macOS app benchmarking rxget vs GetX, Bloc, Riverpod, MobX; results in `results/*.json` feed the website's Benchmarks page and `docs/website/src/components/docs/Metrics.tsx` |
 | `docs/website` | Next.js documentation site (`src/app/docs/**/page.tsx`) |
 | `bricks/get_controller` | Mason brick for a controller + state |
 
@@ -35,6 +36,10 @@ cd examples/counter_example && dart run build_runner build --delete-conflicting-
 
 # website
 cd docs/website && npm install && npm run build   # or: npm run dev
+
+# cross-library benchmarks (keep the app window visible; see its README)
+cd benchmarks/state_management_comparison && flutter build macos --release \
+  && build/macos/Build/Products/Release/state_management_comparison.app/Contents/MacOS/state_management_comparison
 ```
 
 `flutter test` may rewrite `packages/rxget/analysis_options.yaml`; do not commit

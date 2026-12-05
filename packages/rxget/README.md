@@ -51,6 +51,7 @@ Obx(() => Text('${Get.find<CounterController>().state.count}'));
 - [Lifecycle](#lifecycle)
 - [Testing](#testing)
 - [Code generation and lints](#code-generation-and-lints)
+- [Performance](#performance)
 - [Migrating from GetX](#migrating-from-getx)
 - [For AI coding agents](#for-ai-coding-agents)
 - [Documentation index](#documentation-index)
@@ -409,6 +410,41 @@ class CounterState {
 
 See [rxget_generator](https://pub.dev/packages/rxget_generator) and
 [rxget_lint](https://github.com/sugithGit/rxget/tree/master/packages/rxget_lint).
+
+## Performance
+
+Measured in one release-mode Flutter app running the same scenarios on every
+library (Apple M4, Flutter 3.47.5; get 4.7.3, flutter_bloc 9.1.2,
+flutter_riverpod 3.5.0, mobx 2.7.0 + flutter_mobx 2.4.0; median of 3×7 runs).
+
+| Metric (lower is better) | rxget | GetX | Bloc | Riverpod | MobX |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Notify, 1M writes (ms) | 18.3 | **10.0** | 54.6 | 249.0 | 579.3 |
+| Create 100k states (ms) | 37.8 | 39.9 | **23.0** | 163.8 | 115.9 |
+| Dispose 100k states (ms) | 15.2 | 46.4 | 92.3 | 97.0 | **6.1** |
+| Heap per state (bytes) | 818 | 626 | **306** | 1,439 | 1,138 |
+| 1M dependency lookups (ms) | **20.2** | 621.8 | n/a | 115.0 | n/a |
+| Frame, 1 of 1000 widgets updated (ms) | 1.47 | 1.35 | 1.95 | 2.52 | 2.48 |
+| Stale rebuilds (of 99) | **0** | 99 | **0** | **0** | **0** |
+| Packages beyond Flutter SDK | **0** | 1 | 3 | 25 | 2 |
+
+How rxget compares:
+
+- **vs GetX:** `Get.find` is ~31× faster, disposal 3× faster, and there are
+  no stale rebuilds: a GetX `Obx` keeps rebuilding for variables it no longer
+  reads. GetX is still faster at a bare notification (10 vs 18 ns) and lighter
+  per variable.
+- **vs Riverpod:** notifications ~14× faster, creation 4×, disposal 6×, lookups
+  5.7×, and 1.8× less memory per state.
+- **vs MobX:** notifications ~32× faster, creation 3×, and 1.4× less memory.
+  MobX disposes faster.
+- **vs Bloc:** notifications 3× faster and disposal 6× faster. Bloc is leaner
+  per object and faster to create.
+- **Frame build time is equal within noise** across all five. Flutter's own
+  build work dominates, so choose on design, not frame time.
+
+Source, method and raw results:
+[benchmarks/state_management_comparison](https://github.com/sugithGit/rxget/tree/master/benchmarks/state_management_comparison).
 
 ## Migrating from GetX
 
