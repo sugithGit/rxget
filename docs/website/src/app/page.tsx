@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Box, Zap, Layers } from "lucide-react";
+import { ArrowRight, Box, Zap, Layers, GitBranch, FlaskConical, Bot } from "lucide-react";
 import { motion } from "framer-motion";
 
 export default function Home() {
@@ -70,6 +70,27 @@ export default function Home() {
             description="No routing, no dialogs, no HTTP client, no localization. A library you use, not a framework you adopt."
             delay={0.5}
           />
+        </div>
+      </section>
+
+      <section className="container pb-12 md:pb-24 mx-auto px-4">
+        <div className="mx-auto max-w-5xl">
+          <h2 className="text-center text-2xl font-bold tracking-tight md:text-3xl text-foreground">Guides</h2>
+          <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-3">
+            {[
+              { href: "/docs/migration", icon: <GitBranch className="h-5 w-5 text-primary" />, title: "Coming from GetX", text: "Why to move, what you gain, and a step-by-step port with a full API mapping." },
+              { href: "/docs/testing", icon: <FlaskConical className="h-5 w-5 text-primary" />, title: "Testing", text: "Controllers, workers, fakes, Obx and GetInWidget: tested patterns and the pitfalls." },
+              { href: "/docs/agents", icon: <Bot className="h-5 w-5 text-primary" />, title: "For AI agents", text: "Hard rules, file templates and verification steps for coding agents." },
+            ].map((g) => (
+              <Link key={g.href} href={g.href} className="group rounded-xl border border-border bg-card/50 p-5 transition-colors hover:border-primary/50 hover:bg-card">
+                <div className="flex items-center gap-2">
+                  {g.icon}
+                  <span className="font-semibold text-foreground group-hover:text-primary">{g.title}</span>
+                </div>
+                <p className="mt-2 text-sm text-muted-foreground">{g.text}</p>
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
 

@@ -49,7 +49,29 @@ What changed:
 
 ## 4. DI — recommended next steps (not implemented, need a decision)
 
-1. **Real scoping.** `GetInWidget` registers into the single global map. Two live instances of the same page (e.g. product page → related product page) share one controller, because the second `GetInWidget` sees it registered and skips. Options: (a) an `InheritedWidget`-backed lookup (`context.find<T>()`) that resolves the nearest scope first, falling back to the global map; (b) auto-tagging per `GetInWidget`. (a) is the clean fix.
+1. ~~**Real scoping.**~~ **Done — shared ownership with reference counting.**
+   The intended philosophy: when the same page is opened twice, the second
+   page *shares* the controller the first page created; closing the second
+   page must not touch it; the controller is destroyed only when the first
+   page (the last user) closes.
+
+   The old `_isRegistered` flag got the normal order right but broke when the
+   first page was removed while the second was still open
+   (`pushReplacement`, `removeUntil`, `removeRoute`): the controller was
+   closed under the live second page. Now every `GetIn` holds a lease on the
+   registration (`ScopedRegistration` in `extension_instance.dart`, not
+   exported); the instance is deleted when the **last** lease is released, in
+   any order. Rules:
+   - first scope creates, later scopes with the same type + tag share;
+   - a `Get.put`/`Get.lazyPut` registration is used but never deleted by a scope;
+   - a lease left over from before `Get.reset`/`delete`/`replace` is ignored, so it can't delete a newer instance;
+   - the same `GetIn` object may be reused by several `GetInWidget`s (e.g. a
+     `static final` binding): a second `register()` on it creates nothing and
+     just counts one more user; each `dispose()` removes one, so closing the
+     second page never disposes the instance the original page still uses;
+   - want a separate controller per page instead? give each page its own `tag`.
+
+   Tests: `test/di/get_in_shared_ownership_test.dart` (unit + real `Navigator` flows).
 2. **Cycle detection.** `lazyPut(() => A(find<B>()))` + `lazyPut(() => B(find<A>()))` overflows the stack. Track "currently resolving" keys in debug and throw a readable `A → B → A` error.
 3. **Decide on `put` duplicates.** Today it silently returns the existing instance (now logged in debug). Throwing in debug, or replacing, are both more honest.
 4. **Remove routing-era machinery** in `extension_instance.dart`: `markAsDirty` / `isDirty` / `lateRemove` (only ever used by GetX's router), `SmartManagement` (`onlyBuilder` is read nowhere; `keepFactory` only changes the `fenix` default), `spawn` + `Binder.create` + `InstanceCreateBuilderCallback`.

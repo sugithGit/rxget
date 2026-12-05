@@ -49,40 +49,31 @@ final class GetIn<T> implements GetInBase {
   /// Useful when registering multiple instances of the same type [T].
   final String? tag;
 
-  /// Tracks whether **this** [GetIn] instance was the one that registered
-  /// the dependency into the GetX container.
+  /// One entry per active [register] call that holds a share of a scoped
+  /// registration. Empty when nothing is held (not registered, fully
+  /// disposed, or the type was registered outside any scope with
+  /// `Get.put`/`Get.lazyPut`, which a scope never deletes).
   ///
-  /// ## Why this field exists — the "double-pop" bug
+  /// ## Ownership
   ///
-  /// Consider the following navigation flow:
+  /// Scopes asking for the same type and [tag] share one instance, created by
+  /// the first of them. It is deleted when the **last** of them is disposed:
   ///
-  /// Page A  →  Page B  →  (pop)  →  Page A  →  (pop)  →  Page A
-  ///            ↑ controller registered here
-  ///                        ↑ controller disposed here
-  ///                                               ↑ Page B pushed again
-  ///                                                 ↑ controller registered again
+  /// ```text
+  /// Page 1 (creates C) → Page 1 again (shares C) → pop → C untouched
+  ///                                              → pop → C closed & deleted
+  /// ```
   ///
-  /// Without this guard the old flow was:
+  /// The order does not matter: if the first page is removed while the second
+  /// is still open, `C` stays alive until the second one goes too.
   ///
-  /// 1. Page A is already alive and has `T` registered in the GetX container
-  ///    (e.g., by its own `GetInWidget`).
-  /// 2. A nested `GetInWidget` on Page B tries to register `T`.  Because
-  ///    `Get.isRegistered<T>()` returns `true`, it skips registration — correct.
-  /// 3. The user pops Page B.  Without `_isRegistered`, `_disposeLogic` would
-  ///    **unconditionally** call `Get.delete<T>()`, wiping out the instance that
-  ///    belongs to Page A's scope.  When the user returns to Page A the
-  ///    controller is gone and `Get.find<T>()` throws.
-  ///
-  /// The fix: set `_isRegistered = true` only when *this* instance performed
-  /// the registration, and in `_disposeLogic` delete the dependency only when
-  /// `_isRegistered` is `true`.  If another scope already owned the
-  /// registration we leave it completely untouched.
-  ///
-  /// It starts as `false`, so a [dispose] without a prior [register] (for
-  /// example when Flutter tears a tree down before `initState` completed) is a
-  /// no-op, and it is reset after a delete so a second [dispose] cannot remove
-  /// a registration that another scope has made since.
-  bool _isRegistered = false;
+  /// The same [GetIn] object may be reused by several `GetInWidget`s (for
+  /// example a `static final` binding). A second [register] on it creates
+  /// nothing; it only records one more user, and each [dispose] removes one.
+  /// Since both widgets call [dispose] on the same object it cannot tell them
+  /// apart, so counting is what guarantees that closing the second page never
+  /// disposes the instance the first page is still using.
+  final List<Object> _leases = <Object>[];
 
   @override
   void register() {
@@ -101,58 +92,17 @@ final class GetIn<T> implements GetInBase {
 }
 
 /// A private extension to encapsulate the implementation details of [GetIn].
-///
-/// This extension hides the logic for registering and disposing dependencies
-/// from the public API, keeping the [GetIn] class focused on configuration.
 extension _GetInLogic<T> on GetIn<T> {
-  /// Registers the dependency in the GetX container.
-  ///
-  /// **Guard — already-registered check:**
-  /// If `T` (with the same optional [GetIn.tag]) is already present in the
-  /// GetX container it means another scope (e.g., a parent page or an ancestor
-  /// `GetInWidget`) owns that registration.  In that case:
-  ///   - We set [_isRegistered] to `false` to record that *we* did not register
-  ///     it.
-  ///   - We return early without touching the existing instance.
-  ///
-  /// This prevents the double-pop bug: if we skipped registration here, we must
-  /// also skip deletion in [_disposeLogic]; the guard value ensures that.
-  ///
-  /// **Normal path:**
-  /// If the dependency is not yet registered, we register it (lazily via
-  /// `lazyPut` or eagerly via `put`, depending on [GetIn.lazy]) and set
-  /// [_isRegistered] to `true` so that [_disposeLogic] knows it is safe — and
-  /// necessary — to delete it when the owning widget leaves the tree.
   void _registerLogic() {
-    if (Get.isRegistered<T>(tag: tag)) {
-      // Another scope already owns this registration — do not touch it.
-      // _isRegistered = false signals _disposeLogic to leave it alone.
-      _isRegistered = false;
-      return;
+    final lease = Get.acquireScoped<T>(_builder, lazy: lazy, tag: tag);
+    if (lease != null) {
+      _leases.add(lease);
     }
-
-    if (lazy) {
-      // Register a lazy factory; the instance is created on first Get.find<T>().
-      Get.lazyPut<T>(_builder, tag: tag, fenix: false);
-    } else {
-      // Register an eager instance; the builder is invoked immediately.
-      Get.put<T>(_builder(), tag: tag);
-    }
-
-    // We performed the registration — we are responsible for cleanup.
-    _isRegistered = true;
   }
 
-  /// Removes the dependency from the GetX container **only** if this
-  /// [GetIn] instance was the one that registered it.
-  ///
-  /// - `true`  → we registered it, delete it now.
-  /// - `false` → another scope registered it, or [register] never ran; leave
-  ///   it alone.
   void _disposeLogic() {
-    if (_isRegistered) {
-      _isRegistered = false;
-      Get.delete<T>(tag: tag);
+    if (_leases.isNotEmpty) {
+      Get.releaseScoped<T>(_leases.removeLast(), tag: tag);
     }
   }
 }

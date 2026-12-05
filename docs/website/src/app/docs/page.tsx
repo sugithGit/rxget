@@ -221,7 +221,13 @@ class CounterView extends StatelessWidget {
           [
             "Migrating from GetX",
             "/docs/migration",
-            "Step-by-step, with the hard parts marked.",
+            "Why to move, and how, step by step.",
+          ],
+          ["Testing", "/docs/testing", "Unit, worker, DI and widget tests."],
+          [
+            "Guide for AI Agents",
+            "/docs/agents",
+            "Rules and templates for coding agents.",
           ],
         ].map(([title, href, desc]) => (
           <Link

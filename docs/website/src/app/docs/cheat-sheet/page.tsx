@@ -87,7 +87,7 @@ Get.isRegistered<C>();                Get.isPrepared<C>();
 Get.getInstanceInfo<C>();             Get.markAsDirty<C>();
 
 Get.delete<C>();                      Get.delete<C>(force: true);
-Get.deleteAll();                      Get.reset();
+Get.deleteAll();                      Get.reset();   // closes all, clears
 Get.reload<C>();                      Get.reloadAll();
 Get.replace<C>(MockC());              Get.lazyReplace<C>(() => MockC());
 
@@ -182,14 +182,33 @@ with WidgetsBindingObserver    // app foreground / background`}</CodeBlock>
 
 @getxState
 class CounterState {
-  CounterState({this.count = 0, this.title = ''});
+  CounterState({this.count = 0, this.subtitle, this.isDirty = false});
   int count;              // → Rx<int>
   String? subtitle;       // → Rxn<String>
-  @update bool isDirty = false;   // → plain field
+  @update bool isDirty;   // → plain field (defaults come from the constructor)
 }`}</CodeBlock>
 
       <CodeBlock language="bash">{`dart run build_runner build --delete-conflicting-outputs
 dart run build_runner watch --delete-conflicting-outputs`}</CodeBlock>
+
+      <h2>Testing</h2>
+
+      <CodeBlock>{`setUp(() => Get.put<Api>(FakeApi()));        // fakes by abstract type
+tearDown(Get.reset);                          // closes every controller, clears
+
+final c = Get.put(CounterController());       // onInit runs now; onReady needs a frame
+c.increment();
+expect(c.state.count, 1);                     // read state; write via methods
+
+await Future<void>.delayed(Duration.zero);    // let ever/once deliver
+await tester.pump();                          // let Obx / GetBuilder rebuild
+await tester.pump(const Duration(milliseconds: 500));  // finish a debounce timer
+await tester.pumpWidget(const SizedBox());    // unmount a GetInWidget scope`}</CodeBlock>
+
+      <p>
+        More in <a href="/docs/testing">Testing</a>. Agents: see the{" "}
+        <a href="/docs/agents">Guide for AI Agents</a>.
+      </p>
 
       <h2>Debugging</h2>
 

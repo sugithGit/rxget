@@ -537,6 +537,81 @@ extension Inst on GetInterface {
   }
 }
 
+/// Widget-scoped registrations (`GetIn` / `GetInWidget` / `useGetIn`).
+///
+/// Not exported from `package:rxget/rxget.dart`; only `GetIn` uses it.
+///
+/// ## Ownership rule
+///
+/// The first scope to register a type creates the instance. Every later scope
+/// that asks for the same type and tag **shares** that instance instead of
+/// creating its own. The instance is deleted when the **last** of those scopes
+/// is disposed, whichever order they are disposed in:
+///
+/// * Page 1 → Page 1 again → pop: the second page releases its reference, the
+///   controller created by the first page stays alive and untouched.
+/// * Pop the first page too: the last reference goes, the controller is
+///   closed and deleted.
+/// * First page removed while the second is still open (`pushReplacement`,
+///   `removeUntil`...): the controller stays alive for the second page.
+///
+/// An instance registered outside a scope (`Get.put`, `Get.lazyPut`) is never
+/// deleted by a scope; scopes that find it simply use it.
+extension ScopedRegistration on GetInterface {
+  /// Registers [builder] for [S] (or joins the existing scoped registration)
+  /// and returns a lease to hand back to [releaseScoped].
+  ///
+  /// Returns `null` when [S] is registered by something other than a scope;
+  /// that registration is left alone.
+  Object? acquireScoped<S>(
+    InstanceBuilderCallback<S> builder, {
+    required bool lazy,
+    String? tag,
+  }) {
+    final key = _getKey(S, tag);
+    final existing = Inst._singl[key];
+    if (existing != null) {
+      final lease = existing.scopeLease;
+      if (lease == null) {
+        return null;
+      }
+      lease.holders++;
+      return lease;
+    }
+    if (lazy) {
+      lazyPut<S>(builder, tag: tag, fenix: false);
+    } else {
+      put<S>(builder(), tag: tag);
+    }
+    return Inst._singl[key]!.scopeLease = _ScopeLease();
+  }
+
+  /// Releases a lease from [acquireScoped]; deletes the instance when it was
+  /// the last one.
+  ///
+  /// A lease that no longer matches the current registration (after
+  /// `Get.reset`, `Get.delete` or `Get.replace`) is ignored, so it can never
+  /// delete an instance registered since.
+  void releaseScoped<S>(Object lease, {String? tag}) {
+    if (lease is! _ScopeLease || lease.holders == 0) {
+      return;
+    }
+    lease.holders--;
+    if (lease.holders > 0) {
+      return;
+    }
+    final current = Inst._singl[_getKey(S, tag)];
+    if (current != null && identical(current.scopeLease, lease)) {
+      delete<S>(tag: tag);
+    }
+  }
+}
+
+/// Reference count shared by every scope using one registration.
+class _ScopeLease {
+  int holders = 1;
+}
+
 /// Registry key: the registered type plus its optional tag.
 typedef _InstanceKey = (Type, String?);
 
@@ -585,6 +660,10 @@ class _InstanceBuilderFactory<S> {
   bool isDirty = false;
 
   String? tag;
+
+  /// Set when the registration was made by a widget scope; see
+  /// [ScopedRegistration].
+  _ScopeLease? scopeLease;
 
   void _showInitLog() {
     if (tag == null) {

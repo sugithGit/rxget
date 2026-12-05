@@ -37,7 +37,7 @@ export default function DependencyInjectionPage() {
 
       <CodeBlock>{`final controller = Get.put(CounterController());
 
-Get.put(ApiService(), permanent: true);        // survives smart management
+Get.put(ApiService(), permanent: true);        // Get.delete refuses unless force: true
 Get.put(CartController(), tag: 'wishlist');    // a second instance of one type`}</CodeBlock>
 
       <h3>Get.lazyPut — on first use</h3>
@@ -117,7 +117,7 @@ Get.reload<AuthController>();          // dispose and rebuild from the factory
 Get.reloadAll();
 Get.markAsDirty<AuthController>();     // rebuild on next find, keep it for now
 
-Get.reset();                           // clear the entire container`}</CodeBlock>
+Get.reset();                           // close every instance and clear the container`}</CodeBlock>
 
       <h2>Replacing</h2>
       <p>
@@ -153,8 +153,16 @@ Get.delete<ListController>(tag: 'archive');`}</CodeBlock>
 
       <h2>Permanence and SmartManagement</h2>
       <p>
-        <code>Get.smartManagement</code> controls what the container is allowed
-        to dispose automatically.
+        In GetX, <code>Get.smartManagement</code> decided which controllers
+        were deleted when a route was popped. rxget has no routes, so it
+        deletes nothing on its own: an instance lives until a{" "}
+        <code>GetInWidget</code> unmounts, a <code>GetBuilder</code> that
+        created it unmounts, or you call <code>Get.delete</code>.
+      </p>
+      <p>
+        The setting has one effect left: it picks the default{" "}
+        <code>fenix</code> for <code>Get.lazyPut</code> when you do not pass
+        one.
       </p>
 
       <div className="not-prose my-6 overflow-x-auto">
@@ -162,26 +170,17 @@ Get.delete<ListController>(tag: 'archive');`}</CodeBlock>
           <thead>
             <tr className="border-b border-border text-left">
               <th className="py-2 pr-4 font-semibold">Mode</th>
-              <th className="py-2 font-semibold">Behaviour</th>
+              <th className="py-2 font-semibold">Effect in rxget</th>
             </tr>
           </thead>
           <tbody className="text-muted-foreground">
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono text-xs text-foreground">
-                full
+                full (default), onlyBuilder
               </td>
               <td className="py-2">
-                Default. Disposes anything unused and not permanent.
-              </td>
-            </tr>
-            <tr className="border-b border-border/50">
-              <td className="py-2 pr-4 font-mono text-xs text-foreground">
-                onlyBuilder
-              </td>
-              <td className="py-2">
-                Only disposes what was started by a builder&apos;s{" "}
-                <code>init:</code> or by <code>lazyPut</code>. Anything from{" "}
-                <code>Get.put</code> is left alone.
+                <code>lazyPut</code> defaults to <code>fenix: false</code>: a
+                deleted lazy instance is gone, and so is its factory.
               </td>
             </tr>
             <tr>
@@ -189,13 +188,21 @@ Get.delete<ListController>(tag: 'archive');`}</CodeBlock>
                 keepFactory
               </td>
               <td className="py-2">
-                Disposes instances but keeps their factories, so they can be
-                rebuilt on demand.
+                <code>lazyPut</code> defaults to <code>fenix: true</code>: the
+                factory survives <code>Get.delete</code>, and the next{" "}
+                <code>find</code> builds a fresh instance.
               </td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      <p>
+        <code>permanent: true</code> is separate: it makes{" "}
+        <code>Get.delete</code> and <code>Get.deleteAll</code> refuse to
+        remove the instance unless you pass <code>force: true</code>.{" "}
+        <code>Get.reset()</code> removes and closes it regardless.
+      </p>
 
       <CodeBlock>{`void main() {
   Get.smartManagement = SmartManagement.keepFactory;

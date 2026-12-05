@@ -111,13 +111,13 @@ export default function ApiReferencePage() {
           ["Get.spawn", "An independent instance."],
           ["Get.find / Get<T>()", "Resolve by type and optional tag."],
           ["Get.findOrNull", "Resolve, or null when not registered."],
-          ["Get.delete / deleteAll / reset", "Remove registrations."],
+          ["Get.delete / deleteAll / reset", "Remove registrations; reset closes and clears everything."],
           ["Get.replace / lazyReplace", "Swap an implementation."],
           ["Get.reload / reloadAll", "Dispose and rebuild."],
           ["Get.isRegistered / isPrepared", "Query the container."],
           ["Get.markAsDirty", "Rebuild on next find without deleting now."],
           ["Get.getInstanceInfo", "InstanceInfo for a registration."],
-          ["SmartManagement", "full, onlyBuilder, keepFactory."],
+          ["SmartManagement", "keepFactory makes lazyPut default to fenix: true. No route-based disposal."],
           ["Get.asap / Get.toEnd", "Defer work past the current turn."],
         ]}
       />

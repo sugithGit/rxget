@@ -132,7 +132,7 @@ export default function FromGetXPage() {
               feature="SmartManagement"
               getx
               rxget
-              note="full, onlyBuilder, keepFactory — unchanged."
+              note="Kept for compatibility. With no routes, it only sets lazyPut's default fenix."
             />
             <Row
               feature="Controller lifecycle"

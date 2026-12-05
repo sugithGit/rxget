@@ -1,6 +1,12 @@
 ## Unreleased — correctness & performance
 
 ### Fixed
+* Scoped controllers are now reference-counted. Opening the same page twice
+  shares the controller the first page created; it is destroyed when the
+  last page using it closes, in any order. Previously, removing the first page
+  while the second was still open (`pushReplacement`, `removeUntil`) closed the
+  controller under the live second page. Instances registered with
+  `Get.put`/`Get.lazyPut` are never deleted by a `GetInWidget`.
 * `GetInWidget` leaked its dependencies when its parent rebuilt: `dispose` read
   the *new* `GetIn` objects (which never registered anything) and deleted
   nothing. It now disposes exactly what it registered, in reverse order.
