@@ -16,8 +16,7 @@ abstract class ObxStatelessWidget extends StatelessWidget {
 }
 
 /// a Component that can track changes in a reactive variable
-mixin StatelessObserverComponent
-    on StatelessElement, ReactiveRebuildScheduler {
+mixin StatelessObserverComponent on StatelessElement, ReactiveRebuildScheduler {
   RxObserverScope? _scope;
 
   /// Cleanup callbacks collected by this element's reactive scope.

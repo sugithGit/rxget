@@ -252,7 +252,9 @@ extension Inst on GetInterface {
     final newKey = _resolveKey(S, tag, key);
     final dep = newKey == null ? null : _singl[newKey];
     if (dep == null) {
-      Get.log('Instance "${key ?? _describe(S, tag)}" is not registered.');
+      if (Get.isLogEnable) {
+        Get.log('Instance "${key ?? _describe(S, tag)}" is not registered.');
+      }
     }
     return dep;
   }
@@ -273,9 +275,13 @@ extension Inst on GetInterface {
     if (i is GetLifeCycleMixin) {
       i.onStart();
       if (tag == null) {
-        Get.log('Instance "$S" has been initialized');
+        if (Get.isLogEnable) {
+          Get.log('Instance "$S" has been initialized');
+        }
       } else {
-        Get.log('Instance "$S" with tag "$tag" has been initialized');
+        if (Get.isLogEnable) {
+          Get.log('Instance "$S" with tag "$tag" has been initialized');
+        }
       }
     }
     return i;
@@ -400,7 +406,9 @@ extension Inst on GetInterface {
     final newKey = _resolveKey(S, tag, key);
     final dep = newKey == null ? null : _singl[newKey];
     if (newKey == null || dep == null) {
-      Get.log('Instance "${key ?? _describe(S, tag)}" already removed.');
+      if (Get.isLogEnable) {
+        Get.log('Instance "${key ?? _describe(S, tag)}" already removed.');
+      }
       return false;
     }
     return _deleteKey(newKey, dep, force: force);
@@ -432,7 +440,9 @@ extension Inst on GetInterface {
 
     if (i is GetLifeCycleMixin) {
       i.onDelete();
-      Get.log('"$name" onDelete() called');
+      if (Get.isLogEnable) {
+        Get.log('"$name" onDelete() called');
+      }
     }
 
     if (builder.fenix) {
@@ -443,11 +453,15 @@ extension Inst on GetInterface {
     } else {
       if (dep.lateRemove != null) {
         dep.lateRemove = null;
-        Get.log('"$name" deleted from memory');
+        if (Get.isLogEnable) {
+          Get.log('"$name" deleted from memory');
+        }
         return false;
       } else {
         _singl.remove(newKey);
-        Get.log('"$name" deleted from memory');
+        if (Get.isLogEnable) {
+          Get.log('"$name" deleted from memory');
+        }
         return true;
       }
     }
@@ -475,12 +489,16 @@ extension Inst on GetInterface {
   void reloadAll({bool force = false}) {
     _singl.forEach((key, value) {
       if (value.permanent && !force) {
-        Get.log('Instance "$key" is permanent. Skipping reload');
+        if (Get.isLogEnable) {
+          Get.log('Instance "$key" is permanent. Skipping reload');
+        }
       } else {
         value
           ..dependency = null
           ..isInit = false;
-        Get.log('Instance "$key" was reloaded.');
+        if (Get.isLogEnable) {
+          Get.log('Instance "$key" was reloaded.');
+        }
       }
     });
   }
@@ -515,13 +533,17 @@ extension Inst on GetInterface {
 
     if (i is GetLifeCycleMixin) {
       i.onDelete();
-      Get.log('"$newKey" onDelete() called');
+      if (Get.isLogEnable) {
+        Get.log('"$newKey" onDelete() called');
+      }
     }
 
     builder
       ..dependency = null
       ..isInit = false;
-    Get.log('Instance "$newKey" was restarted.');
+    if (Get.isLogEnable) {
+      Get.log('Instance "$newKey" was restarted.');
+    }
   }
 
   /// Check if a Class Instance<[S]> (or [tag]) is registered in memory.
@@ -667,9 +689,13 @@ class _InstanceBuilderFactory<S> {
 
   void _showInitLog() {
     if (tag == null) {
-      Get.log('Instance "$S" has been created');
+      if (Get.isLogEnable) {
+        Get.log('Instance "$S" has been created');
+      }
     } else {
-      Get.log('Instance "$S" has been created with tag "$tag"');
+      if (Get.isLogEnable) {
+        Get.log('Instance "$S" has been created with tag "$tag"');
+      }
     }
   }
 

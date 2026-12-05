@@ -206,8 +206,7 @@ class Binder<T> extends InheritedWidget {
 
 /// The BindElement is responsible for injecting dependencies into the widget
 /// tree so that they can be observed
-class BindElement<T> extends InheritedElement
-    with ReactiveRebuildScheduler {
+class BindElement<T> extends InheritedElement with ReactiveRebuildScheduler {
   BindElement(Binder<T> super.widget) {
     initState();
   }

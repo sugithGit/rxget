@@ -38,47 +38,6 @@ void main() {
     expect(3, result);
   });
 
-  test('debounce', () async {
-    final count = 0.obs;
-    int? result = -1;
-    debounce(count, (val) {
-      // print(_);
-      result = val as int?;
-    }, time: const Duration(milliseconds: 100));
-
-    count.value++;
-    count.value++;
-    count.value++;
-    count.value++;
-    await Future.delayed(Duration.zero);
-    expect(-1, result);
-    await Future.delayed(const Duration(milliseconds: 100));
-    expect(4, result);
-  });
-
-  test('interval', () async {
-    final count = 0.obs;
-    int? result = -1;
-    interval<int>(count, (v) {
-      result = v;
-    }, time: const Duration(milliseconds: 100));
-
-    count.value++;
-    await Future.delayed(Duration.zero);
-    await Future.delayed(const Duration(milliseconds: 100));
-    expect(result, 1);
-    count.value++;
-    count.value++;
-    count.value++;
-    await Future.delayed(Duration.zero);
-    await Future.delayed(const Duration(milliseconds: 100));
-    expect(result, 2);
-    count.value++;
-    await Future.delayed(Duration.zero);
-    await Future.delayed(const Duration(milliseconds: 100));
-    expect(result, 5);
-  });
-
   test('bindStream test', () async {
     int? count = 0;
     final controller = StreamController<int>();

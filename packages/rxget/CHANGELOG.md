@@ -32,6 +32,23 @@
   "was used after being closed".
 
 ### Improved
+* Workers (`ever`, `everAll`, `once`) subscribe directly to the variable
+  instead of going through a stream: ~97× faster per change, and the callback
+  now runs **synchronously** right after the write (it used to run in a later
+  microtask). Passing `onError`/`onDone` keeps the old stream-based delivery.
+* `Obx` and `GetBuilder` share one rebuild rule: outside a frame they mark
+  themselves dirty immediately (like `setState`, no microtask); during a build
+  the rebuild is deferred to the end of the frame. `controller.update()` called
+  while another widget builds no longer throws "markNeedsBuild() called during
+  build" for `GetBuilder`.
+* A closed `GetxController` releases all its widget listeners, and `update()`
+  after close is a no-op instead of notifying stale listeners.
+* `rx.refresh()` is public on Rx types (no `invalid_use_of_protected_member`
+  warning) for publishing in-place mutations; it is a no-op after `close()`.
+  `rx.untrackedValue` reads a value without subscribing the building widget.
+* Informational DI logs are skipped entirely when `Get.isLogEnable` is false
+  (release builds), so `put`/`delete` no longer build log strings: ~2.5×
+  faster put/delete cycles. Error-level logs are unchanged.
 * `Get.find` does one hash lookup and builds no strings (~17× faster in a
   micro-benchmark).
 * `Obx` rebuilds skip re-checking subscriptions that already exist (~2.4×
@@ -47,6 +64,9 @@
 * "Not registered" lookups from `isPrepared` no longer log as errors.
 
 ### Deprecated / removed
+* **Removed `debounce`, `interval` and `Debouncer`.** Build the behaviour on
+  `ever` with a `Timer` if needed (cancel the timer where you dispose the
+  worker).
 * `clearRouteBindings` on `reset`/`resetInstance` (no effect), the `key:`
   string parameter on `delete`/`reload`.
 * Removed the internal `firstRebuild`/`sentToStream` fields from Rx types.
