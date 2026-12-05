@@ -41,10 +41,30 @@ class GetListenable<T> extends ListNotifierSingle implements RxInterface<T> {
   }
 
   /// The current value without registering a read with an enclosing
-  /// `Obx`/`Obl`. Use it inside setters and comparisons so writing to a
-  /// variable never subscribes the widget that is building to it.
-  @protected
+  /// `Obx`/`Obl`, so reading it never subscribes the widget that is building.
+  ///
+  /// Use it in callbacks, workers and comparisons where you need the value but
+  /// do not want to depend on it.
   T get untrackedValue => _value;
+
+  /// Notifies every listener (`Obx`, `GetBuilder`, workers, streams) without
+  /// changing the value.
+  ///
+  /// Use it after mutating the held object in place:
+  ///
+  /// ```dart
+  /// todos[i].done = true;
+  /// todos.refresh();
+  /// ```
+  ///
+  /// Does nothing after [close], like writes to [value].
+  @override
+  void refresh() {
+    if (isDisposed) {
+      return;
+    }
+    super.refresh();
+  }
 
   /// Notifies listeners even if [newValue] equals the current value.
   @protected

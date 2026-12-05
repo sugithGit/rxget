@@ -264,9 +264,10 @@ expect(myRx.isDisposed, false);`}</CodeBlock>
 Get.getInstanceInfo<CartController>();   // isRegistered, isPermanent, isInit`}</CodeBlock>
 
       <p>
-        If a controller is still registered after its screen is gone, something
-        registered it outside the scope — usually a bare <code>Get.put</code>{" "}
-        that should have been a <code>GetIn</code>.
+        If a controller is still registered after its screen is gone, either
+        another scope still holds it (scopes share one instance until the last
+        unmounts), or something registered it outside a scope, usually a
+        bare <code>Get.put</code> that should have been a <code>GetIn</code>.
       </p>
 
       <h2>Rules of thumb</h2>

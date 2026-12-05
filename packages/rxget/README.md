@@ -69,7 +69,10 @@ Obx(() => Text('${Get.find<CounterController>().state.count}'));
 5. **A library, not a framework.** Bring your own router, HTTP client and i18n.
 6. **Rules are enforced by tooling** — an assertion, three lint rules and a
    generator.
-7. **Errors point at your code.** "Used after close" errors name where the value
+7. **Don't hand-write what can be generated.** State classes come from a
+   `@getxState` schema via `rxget_generator`, for developers and agents alike;
+   hand-written state is reserved for what the generator cannot express.
+8. **Errors point at your code.** "Used after close" errors name where the value
    was declared and where it was closed.
 
 Read more: [philosophy.md](documentation/en_US/philosophy.md).
@@ -373,6 +376,10 @@ asynchronously; `onReady()` needs a frame. Full guide:
 [testing.md](documentation/en_US/testing.md).
 
 ## Code generation and lints
+
+**Generating state is the default, not an option.** Write a schema, run
+`dart run build_runner build -d`, and never edit `*.g.dart`. Derived values go
+in an `extension` on the generated class.
 
 ```dart
 part 'counter_controller.g.dart';

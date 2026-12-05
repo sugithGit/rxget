@@ -80,8 +80,10 @@ class ProfileView extends HookWidget {
 }`}</CodeBlock>
 
       <p>
-        That means the registration guard applies here too: if a parent scope
-        already registered the type, this hook uses it and does not delete it.
+        So the same shared-ownership rules apply. If a scope already provides
+        the type, the hook joins it, and the instance is deleted when the last
+        holder, hook or <code>GetInWidget</code>, unmounts. A{" "}
+        <code>Get.put</code> registration is used but never deleted.
       </p>
 
       <h2>Several dependencies</h2>

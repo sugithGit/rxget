@@ -5,7 +5,7 @@ import { PageNav } from "@/components/docs/PageNav";
 export const metadata = {
   title: "GetIn Widget — rxget",
   description:
-    "Scoped dependency injection: GetIn, GetInBase and GetInWidget, the registration guard, and the double-pop bug it prevents.",
+    "Scoped dependency injection: GetIn, GetInBase and GetInWidget, and how scopes share one instance and delete it when the last one unmounts.",
 };
 
 export default function GetInWidgetPage() {
@@ -130,55 +130,82 @@ GetIn<ListController>(() => ListController(), tag: 'inbox'),   // tagged`}</Code
         </p>
       </Callout>
 
-      <h2>The registration guard</h2>
+      <h2>Shared ownership</h2>
       <p>
         This is the part of <code>GetIn</code> that does not exist in GetX, and
-        the reason it was written.
+        the reason it was written. Several scopes can ask for the same type
+        (and tag) at once. Push a page that is already on the stack, or nest
+        two features that both scope <code>CartController</code>. They all get{" "}
+        <strong>one shared instance</strong>, and it is deleted when the{" "}
+        <strong>last</strong> of them unmounts, whichever order they leave in.
       </p>
+
+      <CodeBlock language="text">{`Page 1 mounts         → registers CartController       (1 holder)
+Page 1 pushed again   → joins the same instance         (2 holders)
+first Page 1 removed  → still registered                (1 holder)
+second Page 1 popped  → deleted, onClose() runs         (0 holders)`}</CodeBlock>
 
       <p>
-        Consider Page A, which scopes <code>CartController</code>, pushing Page
-        B, which scopes the same controller:
+        Internally each registration made by a scope carries a reference
+        count, a <em>lease</em>. <code>GetIn.register()</code> either creates
+        the registration and its lease or joins the existing one.{" "}
+        <code>GetIn.dispose()</code> gives its share back. Only the last
+        release deletes.
       </p>
 
-      <CodeBlock language="text">{`Page A mounts    → registers CartController      (A owns it)
-Page B pushed    → CartController already there  (B does NOT own it)
-Page B popped    → B must NOT delete it
-Back on Page A   → Get.find<CartController>() still works`}</CodeBlock>
+      <div className="not-prose my-6 overflow-x-auto">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-border text-left">
+              <th className="py-2 pr-4 font-semibold">When the scope mounts, T is…</th>
+              <th className="py-2 font-semibold">What happens</th>
+            </tr>
+          </thead>
+          <tbody className="text-muted-foreground">
+            <tr className="border-b border-border/50 align-top">
+              <td className="py-2 pr-4 text-foreground">Not registered</td>
+              <td className="py-2">
+                The scope registers it (<code>lazyPut</code>, or{" "}
+                <code>put</code> with <code>lazy: false</code>) and holds the
+                first share.
+              </td>
+            </tr>
+            <tr className="border-b border-border/50 align-top">
+              <td className="py-2 pr-4 text-foreground">Registered by another scope</td>
+              <td className="py-2">
+                The scope joins it. The builder is not called, so it reuses the
+                existing instance.
+              </td>
+            </tr>
+            <tr className="align-top">
+              <td className="py-2 pr-4 text-foreground">
+                Registered by <code>Get.put</code>, <code>Get.lazyPut</code> or a{" "}
+                <code>GetBuilder</code>&apos;s <code>init</code>
+              </td>
+              <td className="py-2">
+                The scope uses it and <strong>never</strong> deletes it.
+                Whoever registered it is responsible for it.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-      <p>
-        Without the guard, Page B&apos;s unmount would delete the controller
-        that Page A still depends on, and the next <code>Get.find</code> on Page
-        A would throw. <code>GetIn</code> records whether{" "}
-        <em>this</em> instance performed the registration:
-      </p>
-
-      <CodeBlock title="get_in.dart">{`void _registerLogic() {
-  if (Get.isRegistered<T>(tag: tag)) {
-    // Another scope owns it — leave it completely alone.
-    _isRegistered = false;
-    return;
-  }
-
-  if (lazy) {
-    Get.lazyPut<T>(_builder, tag: tag, fenix: false);
-  } else {
-    Get.put<T>(_builder(), tag: tag);
-  }
-
-  _isRegistered = true;   // we own it, so we clean it up
-}
-
-void _disposeLogic() {
-  if (_isRegistered) {
-    Get.delete<T>(tag: tag);
-  }
-}`}</CodeBlock>
-
-      <p>
-        The rule is simply: delete only what you registered. A nested scope that
-        found the dependency already present never touches it.
-      </p>
+      <ul>
+        <li>
+          A share left over after <code>Get.reset()</code>,{" "}
+          <code>Get.delete</code> or <code>Get.replace</code> is ignored, so a
+          scope can never delete an instance registered after it.
+        </li>
+        <li>
+          Need two <em>different</em> instances of one type at the same time?
+          Give each scope its own <code>tag</code>.
+        </li>
+        <li>
+          One <code>GetIn</code> object may be registered more than once. Each{" "}
+          <code>register()</code> pairs with one <code>dispose()</code>.
+        </li>
+      </ul>
 
       <h2>Where to put it</h2>
 
@@ -367,8 +394,8 @@ class CounterView extends StatelessWidget {
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 text-foreground">Nested scopes</td>
-              <td className="py-2 pr-4">Guarded</td>
-              <td className="py-2">Last delete wins</td>
+              <td className="py-2 pr-4">Shared; deleted when the last one leaves</td>
+              <td className="py-2">One registration; the first delete wins</td>
             </tr>
             <tr>
               <td className="py-2 pr-4 text-foreground">Best for</td>

@@ -107,6 +107,21 @@ GetInWidget for scoping, no GetX routing/snackbar/GetView APIs.`}</CodeBlock>
         lint warning or a memory leak.
       </p>
 
+      <Rule n={0} title="Generate state; never write it by hand">
+        <p>
+          Write each state as a <code>@getxState</code> schema class and run{" "}
+          <code>dart run build_runner build -d</code>. Do not hand-write a{" "}
+          <code>GetxState</code>, its getters or its <code>onClose()</code>,
+          and never edit <code>*.g.dart</code>. If the project lacks{" "}
+          <code>rxget_annotation</code> and <code>rxget_generator</code>, add
+          them (see <a href="/docs/codegen">Code Generation</a>) rather than
+          writing boilerplate. Hand-write only what the generator cannot
+          produce (a custom <code>Rx</code> subtype, a{" "}
+          <code>debugLabel</code>) and add a comment saying why. Rules 1 to 3
+          below describe what the generator guarantees, and still apply when
+          you hand-write.
+        </p>
+      </Rule>
       <Rule n={1} title="Every reactive variable lives in a private GetxState">
         <p>
           Declare <code>.obs</code> and <code>Rx*</code> only as fields of a
@@ -133,8 +148,10 @@ GetInWidget for scoping, no GetX routing/snackbar/GetView APIs.`}</CodeBlock>
       <Rule n={4} title="The controller is GetxController<_State> and the only writer">
         <p>
           Override <code>state</code> with a <code>final</code> field, never a
-          getter that builds a new state. Writes go through controller methods:{" "}
-          <code>state._count.value++</code>. The state class and the controller
+          getter that builds a new state. Writes happen only inside controller
+          methods, through the generated setter (<code>state.count++</code>) or
+          the private field (<code>state._count.value++</code>). Views never
+          assign. The state class and the controller
           must be in the same library, either the same file or joined with{" "}
           <code>part</code>.
         </p>
@@ -175,7 +192,42 @@ test/features/profile/
 
       <h2>Templates</h2>
 
-      <h3>State (hand-written)</h3>
+      <h3>State (generated — the default)</h3>
+      <p>
+        Always start here. The generator writes the private class, the{" "}
+        <code>Rx</code> fields, getters, setters and <code>onClose()</code>,
+        so nothing can be forgotten.
+      </p>
+      <CodeBlock title="profile_state.dart">{`part of 'profile_controller.dart';
+
+@getxState
+class ProfileState {
+  ProfileState({this.user, this.loading = false, this.error, this.tags = const []});
+
+  User? user;            // -> Rxn<User>
+  bool loading;          // -> Rx<bool>
+  String? error;         // -> Rxn<String>
+  List<String> tags;     // -> RxList<String> (const default: replace, don't mutate)
+}`}</CodeBlock>
+      <CodeBlock language="bash">{`dart run build_runner build --delete-conflicting-outputs`}</CodeBlock>
+      <p>
+        The controller file then declares{" "}
+        <code>part &apos;profile_controller.g.dart&apos;;</code> and{" "}
+        <code>part &apos;profile_state.dart&apos;;</code>, and uses the
+        generated <code>_ProfileState</code>. Never edit{" "}
+        <code>*.g.dart</code> by hand. Getters in the schema are ignored, so
+        put derived values in an extension on the generated class, in the
+        controller library:
+      </p>
+      <CodeBlock>{`extension ProfileDerived on _ProfileState {
+  bool get hasTags => tags.isNotEmpty;
+}`}</CodeBlock>
+
+      <h3>State (hand-written — only when generation cannot express it)</h3>
+      <p>
+        For reference, this is what the generator produces. Write it by hand
+        only for the exceptions in rule 0.
+      </p>
       <CodeBlock title="profile_state.dart">{`part of 'profile_controller.dart';
 
 class _ProfileState extends GetxState {
@@ -197,32 +249,6 @@ class _ProfileState extends GetxState {
     _tags.close();
   }
 }`}</CodeBlock>
-
-      <h3>State (generated)</h3>
-      <p>
-        If the project depends on <code>rxget_generator</code>, use it. It
-        writes the getters and <code>onClose()</code> for you, so nothing can
-        be forgotten.
-      </p>
-      <CodeBlock title="profile_state.dart">{`part of 'profile_controller.dart';
-
-@getxState
-class ProfileState {
-  ProfileState({this.user, this.loading = false, this.error, this.tags = const []});
-
-  User? user;            // -> Rxn<User>
-  bool loading;          // -> Rx<bool>
-  String? error;         // -> Rxn<String>
-  List<String> tags;     // -> RxList<String> (const default: replace, don't mutate)
-}`}</CodeBlock>
-      <CodeBlock language="bash">{`dart run build_runner build --delete-conflicting-outputs`}</CodeBlock>
-      <p>
-        The controller file then declares{" "}
-        <code>part &apos;profile_controller.g.dart&apos;;</code> and{" "}
-        <code>part &apos;profile_state.dart&apos;;</code>, and uses the
-        generated <code>_ProfileState</code>. Never edit{" "}
-        <code>*.g.dart</code> by hand.
-      </p>
 
       <h3>Controller</h3>
       <CodeBlock title="profile_controller.dart">{`import 'package:rxget/rxget.dart';
@@ -246,14 +272,14 @@ class ProfileController extends GetxController<_ProfileState> {
   }
 
   Future<void> load() async {
-    state._loading.value = true;
-    state._error.value = null;
+    state.loading = true;              // generated setters; hand-written state: state._loading.value = true
+    state.error = null;
     try {
-      state._user.value = await _repo.fetchMe();
+      state.user = await _repo.fetchMe();
     } catch (e) {
-      state._error.value = '$e';
+      state.error = '$e';
     } finally {
-      state._loading.value = false;
+      state.loading = false;
     }
   }
 }`}</CodeBlock>
@@ -392,7 +418,10 @@ class ProfileController extends GetxController<_ProfileState> {
           ["RxList<int>() then .add(1)", "Wraps a const empty list: add throws.", "<int>[].obs or RxList<int>([])"],
           ["Closing an Rx in a widget or the controller", "Double close, or use-after-close in an Obx.", "Close only in GetxState.onClose()."],
           ["Mutating a field of a model inside Rx<Model> silently", "Value is the same object: no notify.", "rx.update((m) => m!..field = x) or assign a new instance."],
+          ["Hand-writing a GetxState with getters and onClose()", "Boilerplate is where a missed close or a public Rx slips in.", "A @getxState schema + build_runner."],
           ["Editing *.g.dart", "Overwritten on next build.", "Edit the schema class and re-run build_runner."],
+          ["Getters written in the @getxState schema", "The generator ignores them; they never reach _State.", "extension XDerived on _XState { … } in the controller library."],
+          ["state.count = 1 from a widget", "Generated setters are public, but views must only read.", "Call a controller method."],
           ["Asserting right after a write in a widget test", "Rebuild is scheduled, not immediate.", "await tester.pump() first."],
         ]}
       />
@@ -413,8 +442,10 @@ flutter test`}</CodeBlock>
           nothing.
         </li>
         <li>
-          Every new <code>.obs</code> or <code>Rx</code> is a private field of
-          a <code>_…State</code> and appears in its <code>onClose()</code>.
+          Every new state is a <code>@getxState</code> schema with its{" "}
+          <code>.g.dart</code> regenerated. Any hand-written{" "}
+          <code>GetxState</code> has a comment saying why, and closes every{" "}
+          <code>Rx</code> in its <code>onClose()</code>.
         </li>
         <li>
           Every new controller is scoped by a <code>GetInWidget</code> or is a

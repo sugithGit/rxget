@@ -131,9 +131,22 @@ class CounterState {
 
       <p>
         The controller can reach <code>state._count</code> because the generated
-        class is a <code>part</code> of the same library. Views outside it see
-        only <code>state.count</code>.
+        class is a <code>part</code> of the same library. Outside it, code sees
+        the public getter <em>and</em> setter, so <code>state.count = 3</code>{" "}
+        would compile in a view. Don&apos;t: assign only inside controller
+        methods, where the setter (<code>state.count++</code>) is the simplest
+        way to write.
       </p>
+
+      <h3>Derived values</h3>
+      <p>
+        The generator reads only fields; getters in the schema are ignored.
+        Put derived values in an extension on the generated class, in the
+        controller&apos;s library:
+      </p>
+      <CodeBlock>{`extension CounterDerived on _CounterState {
+  bool get isZero => count == 0;
+}`}</CodeBlock>
 
       <h2>@update — opting out of reactivity</h2>
       <p>
@@ -283,12 +296,16 @@ class CounterState {
         </table>
       </div>
 
-      <Callout variant="tip" title="Generation is optional">
+      <Callout variant="tip" title="Generation is the default">
         <p>
-          Nothing in rxget requires the generator. It removes repetitive code
-          and guarantees <code>onClose()</code> matches the field list — which
-          matters most on states with many fields. Small states are perfectly
-          fine written by hand.
+          rxget runs without the generator, but the project rule is to{" "}
+          <strong>generate every state</strong> (
+          <a href="/docs/architecture-rules">rule 7</a>). That holds for small
+          states too, because each hand-written field is another chance to
+          miss a <code>close()</code> or leave an <code>Rx</code> public.
+          Hand-write a <code>GetxState</code> only for what the generator
+          cannot produce, such as a custom <code>Rx</code> subtype or a{" "}
+          <code>debugLabel</code>, and leave a comment saying why.
         </p>
       </Callout>
 

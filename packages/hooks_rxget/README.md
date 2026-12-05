@@ -69,13 +69,16 @@ lifetime:
 
 | When | What happens |
 | ---- | ------------ |
-| First build (`initHook`) | `getIn.register()` — `Get.lazyPut` (default) or `Get.put` (`lazy: false`) unless `T` + tag is already registered |
+| First build (`initHook`) | `getIn.register()`: registers `T` (`Get.lazyPut` by default, `Get.put` with `lazy: false`), or joins a registration another scope already holds |
 | Every build | returns `Get.find<T>(tag: getIn.tag)` (a lazy dependency is built on the first build) |
-| Widget unmounts (`dispose`) | `getIn.dispose()` — `Get.delete<T>(tag: …)`, running `onClose()`, **only if this hook registered it** |
+| Widget unmounts (`dispose`) | `getIn.dispose()`: gives back this hook's share; `T` is deleted (running `onClose()`) only when the last scope holding it unmounts |
 
 Consequences:
 
-- If an ancestor already provides `T` (same tag), the hook reuses it and never
+- If another scope (a `GetInWidget` or another hook) already provides `T` (same
+  tag), the hook joins it; the instance is deleted when the last holder
+  unmounts.
+- If `T` was registered with `Get.put`/`Get.lazyPut`, the hook uses it and never
   deletes it.
 - The `GetIn` passed on the first build is kept; `GetIn` objects passed on later
   builds are ignored. Creating `GetIn(...)` inline in `build` is therefore safe.

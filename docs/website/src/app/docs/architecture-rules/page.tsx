@@ -5,7 +5,7 @@ import { PageNav } from "@/components/docs/PageNav";
 export const metadata = {
   title: "Architecture Rules — rxget",
   description:
-    "The six rules rxget enforces, what enforces each one, the error you get when you break it, and the bug each rule prevents.",
+    "The seven rules rxget enforces, what enforces each one, the error you get when you break it, and the bug each rule prevents.",
 };
 
 function Rule({
@@ -42,8 +42,9 @@ export default function ArchitectureRulesPage() {
     <>
       <h1>Architecture Rules</h1>
       <p className="lead">
-        rxget enforces six rules. Each one is checked by the compiler, an
-        assertion, or a lint — none of them rely on you remembering. This page
+        rxget has seven rules. The first five are checked by the compiler, an
+        assertion or a lint. The last two are defaults that remove the need to
+        remember the first five. This page
         lists every rule, what breaks it, and the bug it exists to prevent.
       </p>
 
@@ -201,6 +202,75 @@ Get.put(CartController());`}</CodeBlock>
         </p>
       </Rule>
 
+      <Rule
+        n={7}
+        title="Generate state; don't write it by hand"
+        enforcedBy="rxget_generator + convention"
+      >
+        <p>
+          Hand-written state code is where rules 2 to 5 get broken: a public
+          field, an <code>Rx</code> that never gets closed, a nullable field
+          declared <code>Rx&lt;T&gt;</code> instead of <code>Rxn&lt;T&gt;</code>.
+          Describe the state as a plain schema class with{" "}
+          <code>@getxState</code> and let <code>rxget_generator</code> write the
+          private class, the private <code>Rx</code> fields, the getters and
+          setters, and <code>onClose()</code>. Nothing in that list can then be
+          forgotten.
+        </p>
+        <CodeBlock>{`// Write this…
+@getxState
+class CartState {
+  CartState({this.items = const [], this.coupon, this.checkingOut = false});
+  List<Item> items;       // -> RxList<Item> (const default: assign a new list, don't add())
+  String? coupon;         // -> Rxn<String>
+  bool checkingOut;       // -> Rx<bool>
+}
+
+// …and derive values in an extension on the generated class, in the same library
+extension CartDerived on _CartState {
+  int get count => items.length;
+}
+
+// …and never write _CartState, its getters or its onClose() yourself.`}</CodeBlock>
+        <p>The rule in practice:</p>
+        <ul>
+          <li>
+            Every new state class is a <code>@getxState</code> schema. Run{" "}
+            <code>dart run build_runner build -d</code> (or{" "}
+            <code>watch</code>) after editing one.
+          </li>
+          <li>
+            Never edit a <code>*.g.dart</code> file. Change the schema and
+            regenerate.
+          </li>
+          <li>
+            Getters written in the schema are ignored by the generator. Put
+            derived values in an <code>extension</code> on the generated class,
+            or on the controller.
+          </li>
+          <li>
+            The generated setters are public. Assign through them (
+            <code>state.count = 3</code>) only inside controller methods. Views
+            only read.
+          </li>
+          <li>
+            Resources that are not <code>Rx</code> (text controllers, timers,
+            workers) belong to the controller and are released in its{" "}
+            <code>onClose()</code>.
+          </li>
+          <li>
+            Hand-write a <code>GetxState</code> only for what the generator
+            cannot produce, such as a custom <code>Rx</code> subtype or a{" "}
+            <code>debugLabel</code>. Leave a comment saying why.
+          </li>
+        </ul>
+        <p>
+          <strong>Prevents:</strong> leaks and encapsulation slips that come
+          from copy-pasted boilerplate, and review time spent checking that
+          every field was closed.
+        </p>
+      </Rule>
+
       <h2>Turning on the lints</h2>
       <p>
         The lint rules are a separate analyzer plugin (Dart 3.10+). It is not
@@ -224,47 +294,58 @@ Get.put(CartController());`}</CodeBlock>
       </Callout>
 
       <h2>The rules as one example</h2>
-      <p>Everything above, in a single file:</p>
+      <p>
+        Everything above, written the way rule 7 asks: a schema, a controller,
+        and generated code you never touch.
+      </p>
+
+      <CodeBlock title="cart_state.dart">{`part of 'cart_controller.dart';
+
+// Rule 7: a schema. The generator produces _CartState, which covers rules 1-5:
+// private class, extends GetxState, private Rx fields, onClose() closing them.
+@getxState
+class CartState {
+  CartState({this.items = const [], this.isCheckingOut = false});
+
+  List<CartItem> items;
+  bool isCheckingOut;
+}`}</CodeBlock>
 
       <CodeBlock title="cart_controller.dart">{`import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart';
 
-// Rules 1-4: private state class, extends GetxState, private Rx fields
-class _CartState extends GetxState {
-  final _items = <CartItem>[].obs;
-  final _isCheckingOut = false.obs;
+part 'cart_controller.g.dart';   // generated: dart run build_runner build -d
+part 'cart_state.dart';
 
-  List<CartItem> get items => _items.value;
-  bool get isCheckingOut => _isCheckingOut.value;
-  int get itemCount => _items.length;
-
-  // Rule 5: every Rx closed here
-  @override
-  void onClose() {
-    _items.close();
-    _isCheckingOut.close();
-  }
+// Derived values: an extension on the generated class
+extension CartDerived on _CartState {
+  int get itemCount => items.length;
 }
 
 class CartController extends GetxController<_CartState> {
+  CartController(this._api);
+  final CartApi _api;
+
   @override
   final state = _CartState();
 
-  void add(CartItem item) => state._items.add(item);
+  // The controller is the only writer. The default list is const, so replace it.
+  void add(CartItem item) => state.items = [...state.items, item];
 
   Future<void> checkout() async {
-    state._isCheckingOut.value = true;
+    state.isCheckingOut = true;
     try {
       await _api.submit(state.items);
-      state._items.clear();
+      state.items = const [];
     } finally {
-      state._isCheckingOut.value = false;
+      state.isCheckingOut = false;
     }
   }
 }`}</CodeBlock>
 
       <CodeBlock title="cart_view.dart">{`// Rule 6: scoped to this subtree
 GetInWidget(
-  dependencies: [GetIn<CartController>(() => CartController())],
+  dependencies: [GetIn<CartController>(() => CartController(Get.find<CartApi>()))],
   // The view reads plain values — never .value
   child: Obx(() => Text('\${Get.find<CartController>().state.itemCount} items')),
 )`}</CodeBlock>

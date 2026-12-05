@@ -216,7 +216,7 @@ class CounterView extends StatelessWidget {
           [
             "Architecture Rules",
             "/docs/architecture-rules",
-            "The six rules and what enforces them.",
+            "The seven rules and what enforces them.",
           ],
           [
             "Migrating from GetX",

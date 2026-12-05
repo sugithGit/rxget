@@ -180,6 +180,16 @@ Obx(() => Text('\${controller.state.count.value}'))`}</CodeBlock>
         </table>
       </div>
 
+      <p>
+        The same idea goes one step further: <strong>avoid writing by hand
+        what a tool can write for you.</strong> State classes are generated
+        from a schema rather than typed out, so the private fields, getters
+        and <code>onClose()</code> are correct by construction. This applies
+        to developers and AI agents alike. Hand-written state is kept for the
+        rare case the generator cannot express. See{" "}
+        <a href="/docs/architecture-rules">rule 7</a>.
+      </p>
+
       <Callout variant="tip" title="The trade this makes">
         <p>
           rxget is more ceremony than GetX for a five-line demo, and less

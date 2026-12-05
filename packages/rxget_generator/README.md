@@ -5,6 +5,11 @@ schema class; get a private `GetxState` with private `Rx` fields, public
 getters and setters, and an `onClose()` that closes every reactive field —
 always in sync with the field list.
 
+> **Generating state is the default in rxget projects.** Developers and AI
+> agents should not hand-write `GetxState` classes. Write a schema and run the
+> builder. Hand-write only what the generator cannot express (a custom `Rx`
+> subtype, a `debugLabel`), with a comment saying why. Never edit `*.g.dart`.
+
 ## Setup
 
 ```yaml

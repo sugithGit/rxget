@@ -55,6 +55,12 @@ write `state._count` while a view file cannot.
 
 ## GetxState
 
+> **Rule: generate state, don't hand-write it.** In application code, write a
+> `@getxState` schema and let `rxget_generator` produce the class described in
+> this section (see [the generator](../../../rxget_generator/README.md)). The
+> hand-written form below is what the generator emits. Read it to understand the
+> model, and write it yourself only for what the generator cannot express.
+
 ```dart
 abstract class GetxState {
   void onClose();
@@ -369,8 +375,19 @@ flags). Both in one controller is normal. An `Obx` can sit inside a
 
 ## Derived values
 
-Compute derived values in getters on the state. Reading them inside `Obx`
-registers every `Rx` they touch:
+Compute derived values in getters. With generated state (the default), put
+them in an extension on the generated class, in the controller's library.
+Getters in the schema are ignored by the generator:
+
+```dart
+extension CartDerived on _CartState {
+  double get subtotal => items.fold(0, (s, i) => s + i.price);
+  double get total => subtotal * (1 - discount);
+}
+```
+
+The hand-written equivalent puts them on the state itself. Either way, reading
+them inside `Obx` registers every `Rx` they touch:
 
 ```dart
 class _CartState extends GetxState {

@@ -37,6 +37,14 @@ Humans: this is also the shortest complete summary of the rules.
 
 ## Hard rules
 
+0. **Generate state; never write it by hand.** Describe each state as a
+   `@getxState` schema class and run `dart run build_runner build -d`. Do not
+   hand-write a `GetxState`, its getters, setters or `onClose()`, and never
+   edit `*.g.dart`. If the project lacks `rxget_annotation`/`rxget_generator`,
+   add them instead of writing boilerplate. Hand-write only what the generator
+   cannot produce (a custom `Rx` subtype, a `debugLabel`), with a comment
+   saying why. Rules 1–6 describe what the generator guarantees and still
+   apply to any hand-written exception.
 1. **Every reactive value (`.obs`, `Rx…`) is a private, `final` field of a
    private class that `extends GetxState`.** Never in a controller, widget,
    service, or at top level.
@@ -47,7 +55,9 @@ Humans: this is also the shortest complete summary of the rules.
 4. **The controller is `GetxController<_FooState>` and declares
    `@override final state = _FooState();`** — a field, never a getter that
    constructs a new instance.
-5. **Only the controller writes state** (`state._x.value = …`). Views and other
+5. **Only the controller writes state** — through the generated setter
+   (`state.count++`) or the private field (`state._count.value++`). Generated
+   setters are public, so this is on you: views never assign. Views and other
    classes read public getters and call controller methods.
 6. **State exposes plain getters** (`int get count => _count.value;`). Views
    never see `.value` or an `Rx` type.
@@ -86,7 +96,56 @@ test/
 
 ## Templates
 
-### State + controller (hand-written)
+### State + controller (generated — the default)
+
+Always start here. Add `rxget_annotation` (dependency) and `rxget_generator` +
+`build_runner` (dev dependencies) if the project lacks them.
+
+```dart
+// lib/features/counter/counter_controller.dart
+import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart';
+
+part 'counter_controller.g.dart';
+
+@getxState
+class CounterState {               // public schema; the generator emits _CounterState
+  CounterState({this.count = 0, this.title = 'Counter', this.isEditing = false});
+  int count;                       // → final Rx<int> _count + get/set count
+  String title;                    // → final Rx<String> _title + get/set title
+  @update
+  bool isEditing;                  // → plain bool (use update())
+}
+
+class CounterController extends GetxController<_CounterState> {
+  @override
+  final state = _CounterState();
+
+  void increment() => state.count++;   // generated setter, used only in the controller
+  void toggleEditing() {
+    state.isEditing = !state.isEditing;
+    update();
+  }
+}
+```
+
+Then run `dart run build_runner build --delete-conflicting-outputs`. Never edit
+`*.g.dart` by hand. Nullable fields become `Rxn<T>`; `List`/`Map`/`Set` become
+`RxList`/`RxMap`/`RxSet`. A `const []` default produces an unmodifiable list —
+replace the value (`state.items = [...state.items, x]`) instead of
+calling `add`. Getters written in the schema are ignored; put derived values in
+an extension on the generated class in the same library:
+
+```dart
+extension CounterDerived on _CounterState {
+  bool get isZero => count == 0;
+}
+```
+
+### State + controller (hand-written — exceptions only)
+
+This is what the generator produces. Write it by hand only for the exceptions
+in rule 0, and say why in a comment.
 
 ```dart
 // lib/features/profile/profile_controller.dart
@@ -158,44 +217,6 @@ class ProfileController extends GetxController<_ProfileState> {
   }
 }
 ```
-
-### State + controller (generated)
-
-Use when the project has `rxget_annotation` + `rxget_generator`.
-
-```dart
-// lib/features/counter/counter_controller.dart
-import 'package:rxget/rxget.dart';
-import 'package:rxget_annotation/rxget_annotation.dart';
-
-part 'counter_controller.g.dart';
-
-@getxState
-class CounterState {               // public schema; the generator emits _CounterState
-  CounterState({this.count = 0, this.title = 'Counter', this.isEditing = false});
-  int count;                       // → final Rx<int> _count + get/set count
-  String title;                    // → final Rx<String> _title + get/set title
-  @update
-  bool isEditing;                  // → plain bool (use update())
-}
-
-class CounterController extends GetxController<_CounterState> {
-  @override
-  final state = _CounterState();
-
-  void increment() => state._count.value++;
-  void toggleEditing() {
-    state.isEditing = !state.isEditing;
-    update();
-  }
-}
-```
-
-Then run `dart run build_runner build --delete-conflicting-outputs`. Never edit
-`*.g.dart` by hand. Nullable fields become `Rxn<T>`; `List`/`Map`/`Set` become
-`RxList`/`RxMap`/`RxSet`. A `const []` default produces an unmodifiable list —
-replace the value (`state._items.value = [...state.items, x]`) instead of
-calling `add`.
 
 ### Screen with scoped controller
 

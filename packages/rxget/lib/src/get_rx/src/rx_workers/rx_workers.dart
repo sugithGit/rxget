@@ -38,34 +38,58 @@ class Workers {
   }
 }
 
+/// Subscribes [onChange] to [listener] and returns the function that
+/// unsubscribes it.
+///
+/// Workers attach straight to the variable's listener list: no stream, no
+/// per-event allocation, no microtask hop. [onChange] runs synchronously,
+/// right after the write that changed the value.
+///
+/// Error and done events only exist on the stream, so when [onError] or
+/// [onDone] is given the worker listens to the stream instead (the previous
+/// behaviour, delivered asynchronously).
+Future<void> Function() _subscribe<T>(
+  GetListenable<T> listener,
+  void Function(T value) onChange, {
+  Function? onError,
+  void Function()? onDone,
+  bool? cancelOnError,
+}) {
+  if (onError != null || onDone != null) {
+    return listener
+        .listen(
+          onChange,
+          onError: onError,
+          onDone: onDone,
+          cancelOnError: cancelOnError,
+        )
+        .cancel;
+  }
+  final remove = listener.addListener(
+    () => onChange(listener.untrackedValue),
+  );
+  return () async => remove();
+}
+
 ///
 /// Called every time [listener] changes. As long as the [condition]
 /// returns true.
 ///
-/// Sample:
-/// Every time increment() is called, ever() will process the [condition]
-/// (can be a [bool] expression or a `bool Function()`), and only call
-/// the callback when [condition] is true.
-/// In our case, only when count is bigger to 5. In order to "dispose"
-/// this Worker
-/// that will run forever, we made a `worker` variable. So, when the count value
-/// reaches 10, the worker gets disposed, and releases any memory resources.
+/// [callback] runs synchronously after each change (or on the stream, i.e.
+/// asynchronously, when [onError]/[onDone] is passed).
 ///
 /// ```dart
-/// // imagine some counter widget...
+/// class _CountController extends GetxController<_CountState> {
+///   late final Worker worker;
 ///
-/// class _CountController extends GetxController {
-///   final count = 0.obs;
-///   Worker worker;
-///
+///   @override
 ///   void onInit() {
-///     worker = ever(count, (value) {
+///     super.onInit();
+///     worker = ever(state._count, (value) {
 ///       print('counter changed to: $value');
 ///       if (value == 10) worker.dispose();
-///     }, condition: () => count > 5);
+///     }, condition: () => state.count > 5);
 ///   }
-///
-///   void increment() => count + 1;
 /// }
 /// ```
 Worker ever<T>(
@@ -76,23 +100,24 @@ Worker ever<T>(
   void Function()? onDone,
   bool? cancelOnError,
 }) {
-  final StreamSubscription sub = listener.listen(
-    (event) {
+  final cancel = _subscribe<T>(
+    listener,
+    (value) {
       if (_conditional(condition)) {
-        callback(event);
+        callback(value);
       }
     },
     onError: onError,
     onDone: onDone,
     cancelOnError: cancelOnError,
   );
-  return Worker(sub.cancel, '[ever]');
+  return Worker(cancel, '[ever]');
 }
 
 /// Similar to [ever], but takes a list of [listeners], the condition
 /// for the [callback] is common to all [listeners],
 /// and the [callback] is executed to each one of them. The [Worker] is
-/// common to all, so `worker.dispose()` will cancel all streams.
+/// common to all, so `worker.dispose()` will cancel all of them.
 Worker everAll(
   List<RxInterface> listeners,
   WorkerCallback callback, {
@@ -101,24 +126,36 @@ Worker everAll(
   void Function()? onDone,
   bool? cancelOnError,
 }) {
-  final evers = <StreamSubscription>[];
-  for (var i in listeners) {
-    final sub = i.listen(
-      (event) {
-        if (_conditional(condition)) {
-          callback(event);
-        }
-      },
-      onError: onError,
-      onDone: onDone,
-      cancelOnError: cancelOnError,
-    );
-    evers.add(sub);
+  void onChange(Object? value) {
+    if (_conditional(condition)) {
+      callback(value);
+    }
   }
 
+  final cancels = <Future<void> Function()>[
+    for (final rx in listeners)
+      if (rx is GetListenable)
+        _subscribe<Object?>(
+          rx as GetListenable<Object?>,
+          onChange,
+          onError: onError,
+          onDone: onDone,
+          cancelOnError: cancelOnError,
+        )
+      else
+        rx
+            .listen(
+              onChange,
+              onError: onError,
+              onDone: onDone,
+              cancelOnError: cancelOnError,
+            )
+            .cancel,
+  ];
+
   Future<void> cancel() async {
-    for (var i in evers) {
-      await i.cancel();
+    for (final c in cancels) {
+      await c();
     }
   }
 
@@ -126,26 +163,15 @@ Worker everAll(
 }
 
 /// `once()` will execute only 1 time when [condition] is met and cancel
-/// the subscription to the [listener] stream right after that.
+/// the subscription to the [listener] right after that.
 /// [condition] defines when [callback] is called, and
 /// can be a [bool] or a `bool Function()`.
 ///
-/// Sample:
 /// ```dart
-///  class _CountController extends GetxController {
-///   final count = 0.obs;
-///   Worker worker;
-///
-///   @override
-///   Future<void> onInit() async {
-///     worker = once(count, (value) {
-///       print("counter reached $value before 3 seconds.");
-///     }, condition: () => count() > 2);
-///     3.delay(worker.dispose);
-///   }
-///   void increment() => count + 1;
-/// }
-///```
+/// worker = once(state._count, (value) {
+///   print('counter reached $value');
+/// }, condition: () => state.count > 2);
+/// ```
 Worker once<T>(
   GetListenable<T> listener,
   WorkerCallback<T> callback, {
@@ -154,43 +180,43 @@ Worker once<T>(
   void Function()? onDone,
   bool? cancelOnError,
 }) {
-  late Worker ref;
-  StreamSubscription? sub;
-  sub = listener.listen(
-    (event) {
-      if (!_conditional(condition)) {
-        return;
-      }
-      ref
-        .._disposed = true
-        .._log('called');
-      sub?.cancel();
-      callback(event);
-    },
-    onError: onError,
-    onDone: onDone,
-    cancelOnError: cancelOnError,
+  late final Worker ref;
+  return ref = Worker(
+    _subscribe<T>(
+      listener,
+      (value) {
+        if (ref._disposed || !_conditional(condition)) {
+          return;
+        }
+        ref.dispose();
+        callback(value);
+      },
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    ),
+    '[once]',
   );
-  return ref = Worker(sub.cancel, '[once]');
 }
 
 /// Ignore all changes in [listener] during [time] (1 sec by default) or until
-/// [condition] is met (can be a [bool] expression or a `bool Function()`),
+/// [condition] is met (can be a [bool] expression or a `bool Function()`).
 /// It brings the 1st "value" since the period of time, so
 /// if you click a counter button 3 times in 1 sec, it will show you "1"
 /// (after 1 sec of the first press)
 /// click counter 3 times in 1 sec, it will show you "4" (after 1 sec)
 /// click counter 2 times in 1 sec, it will show you "7" (after 1 sec).
 ///
-/// Sample:
-/// // wait 1 sec each time an event starts, only if counter is lower than 20.
-/// worker = interval(
-///    count,
-///    (value) => print(value),
-///    time: 1.seconds,
-///    condition: () => count < 20,
-/// );
+/// Disposing the worker cancels a pending call.
+///
 /// ```dart
+/// worker = interval(
+///   state._count,
+///   (value) => print(value),
+///   time: const Duration(seconds: 1),
+///   condition: () => state.count < 20,
+/// );
+/// ```
 Worker interval<T>(
   GetListenable<T> listener,
   WorkerCallback<T> callback, {
@@ -200,22 +226,23 @@ Worker interval<T>(
   void Function()? onDone,
   bool? cancelOnError,
 }) {
-  var debounceActive = false;
-  final StreamSubscription sub = listener.listen(
-    (event) async {
-      if (debounceActive || !_conditional(condition)) {
+  Timer? pending;
+  final cancel = _subscribe<T>(
+    listener,
+    (value) {
+      if ((pending?.isActive ?? false) || !_conditional(condition)) {
         return;
       }
-      debounceActive = true;
-      await Future.delayed(time);
-      debounceActive = false;
-      callback(event);
+      pending = Timer(time, () => callback(value));
     },
     onError: onError,
     onDone: onDone,
     cancelOnError: cancelOnError,
   );
-  return Worker(sub.cancel, '[interval]');
+  return Worker(() {
+    pending?.cancel();
+    return cancel();
+  }, '[interval]');
 }
 
 /// [debounce] is similar to [interval], but sends the last value.
@@ -224,19 +251,15 @@ Worker interval<T>(
 /// When [listener] emits the last "value", when [time] hits,
 /// it calls [callback] with the last "value" emitted.
 ///
-/// Sample:
+/// Disposing the worker cancels a pending call.
 ///
 /// ```dart
 /// worker = debounce(
-///      count,
-///      (value) {
-///        print(value);
-///        if( value > 20 ) worker.dispose();
-///      },
-///      time: 1.seconds,
-///    );
-///  }
-///  ```
+///   state._query,
+///   search,
+///   time: const Duration(milliseconds: 400),
+/// );
+/// ```
 Worker debounce<T>(
   GetListenable<T> listener,
   WorkerCallback<T> callback, {
@@ -245,23 +268,23 @@ Worker debounce<T>(
   void Function()? onDone,
   bool? cancelOnError,
 }) {
-  final newDebouncer = Debouncer(
+  final debouncer = Debouncer(
     delay: time ?? const Duration(milliseconds: 800),
   );
-  final StreamSubscription sub = listener.listen(
-    (event) {
-      newDebouncer(() {
-        callback(event);
-      });
-    },
+  final cancel = _subscribe<T>(
+    listener,
+    (value) => debouncer(() => callback(value)),
     onError: onError,
     onDone: onDone,
     cancelOnError: cancelOnError,
   );
-  return Worker(sub.cancel, '[debounce]');
+  return Worker(() {
+    debouncer.cancel();
+    return cancel();
+  }, '[debounce]');
 }
 
-///Manages cancellation of a stream subscription and tracks disposal status.
+/// Handle to a running worker; [dispose] (or calling it) stops it.
 ///
 /// Stores a cancellation callback: Future<void> Function() worker
 /// Tracks type: String type (e.g., '[debounce]', '[interval]', '[ever]')
@@ -280,16 +303,14 @@ class Worker {
 
   bool get disposed => _disposed;
 
-  //final bool _verbose = true;
   void _log(String msg) {
-    //  if (!_verbose) return;
+    // Subclasses log under their own name.
     // ignore: no_runtimetype_tostring
     Get.log('$runtimeType $type $msg');
   }
 
   void dispose() {
     if (_disposed) {
-      _log('already disposed');
       return;
     }
     _disposed = true;

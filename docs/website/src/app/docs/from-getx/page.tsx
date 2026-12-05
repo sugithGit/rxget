@@ -298,10 +298,11 @@ class CounterController extends GetxController<_CounterState> {
 )`}</CodeBlock>
 
       <p>
-        When the subtree unmounts, the dependencies are deleted — but only the
-        ones that <em>this</em> scope registered. See{" "}
-        <a href="/docs/get-in-widget">GetIn Widget</a> for the double-pop bug
-        this guard exists to prevent.
+        When the subtree unmounts, its dependencies are released. Scopes that
+        ask for the same type share one instance, which is deleted when the
+        last of them unmounts, and a scope never deletes something registered
+        with <code>Get.put</code>. See{" "}
+        <a href="/docs/get-in-widget">GetIn Widget</a>.
       </p>
 
       <h3>The reactivity engine was rewritten underneath</h3>

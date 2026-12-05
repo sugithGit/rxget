@@ -41,6 +41,17 @@ export default function StateManagementPage() {
         </div>
       </div>
 
+      <Callout variant="tip" title="In your app, generate this">
+        <p>
+          The hand-written state classes on this page show what rxget expects.
+          In application code, don&apos;t type them out: write a{" "}
+          <code>@getxState</code> schema and let the{" "}
+          <a href="/docs/codegen">generator</a> produce them (
+          <a href="/docs/architecture-rules">rule 7</a>). The same goes for AI
+          agents.
+        </p>
+      </Callout>
+
       <h2>Reactive state</h2>
       <p>
         Append <code>.obs</code> to a value and it becomes an observable. Read

@@ -111,9 +111,10 @@ The controller exists while that subtree exists. When the subtree goes, the
 controller's `onClose()` runs and its state is closed. No route names, no
 binding classes, no global cleanup.
 
-`GetIn` also records **who registered what**: if a parent scope already
-registered `ProfileController`, a nested `GetIn<ProfileController>` neither
-replaces nor deletes it.
+Scopes also **share ownership**: if two scopes ask for `ProfileController`
+(the same screen pushed twice, say), they get one instance, and it is deleted
+only when the last of them unmounts. A scope never deletes something
+registered with `Get.put`.
 
 ## 5. A library, not a framework
 
@@ -142,6 +143,13 @@ The widget surface is four widgets:
 | An `Obx` must read something reactive        | `ObxError` at build time                     |
 
 A paragraph in a wiki gets forgotten; a red squiggle does not.
+
+The same idea goes one step further: **avoid writing by hand what a tool can
+write for you.** State classes are generated from a `@getxState` schema rather
+than typed out, so private fields, getters and `onClose()` are correct by
+construction. This applies to developers and AI agents alike; hand-written
+state is kept for the rare case the generator cannot express (a custom `Rx`
+subtype, a `debugLabel`), with a comment explaining why.
 
 ## 7. Errors should point at your code
 

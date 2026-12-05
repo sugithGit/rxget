@@ -140,11 +140,18 @@ abstract class GetxController<T extends GetxState> extends ListNotifier
   ///   super.onClose(); // This calls state.onClose() automatically
   /// }
   /// ```
+  ///
+  /// After `onClose` the controller also drops every widget listener it
+  /// still holds, so a closed controller no longer keeps `GetBuilder`
+  /// elements (and their subtrees) reachable.
   @override
   @mustCallSuper
   void onClose() {
     state.onClose();
     super.onClose();
+    if (!isDisposed) {
+      dispose();
+    }
   }
 
   /// Notifies listeners to update the UI.
@@ -157,8 +164,11 @@ abstract class GetxController<T extends GetxState> extends ListNotifier
   /// - [ids]: Optional list of widget IDs to update. If null, updates all widgets.
   /// - [condition]: If false, the update will be skipped.
   ///
+  ///
+  /// Does nothing once the controller is closed, so an async result that
+  /// arrives after the page was popped cannot throw.
   void update([List<Object>? ids, bool condition = true]) {
-    if (!condition) {
+    if (!condition || isClosed || isDisposed) {
       return;
     }
     if (ids == null) {

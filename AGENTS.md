@@ -51,11 +51,18 @@ that change unless intended.
 
 ## Rules for writing rxget code (summary)
 
+0. **Avoid writing by hand what a tool can generate.** Every state is a
+   `@getxState` schema + `dart run build_runner build -d`; never hand-write a
+   `GetxState`, its getters or `onClose()`, never edit `*.g.dart`. Hand-write
+   only what the generator cannot express (custom `Rx` subtype, `debugLabel`),
+   with a comment saying why. Derived values go in an `extension` on the
+   generated `_XState`.
 1. Every `Rx`/`.obs` is a private `final` field of a private class extending
    `GetxState`, closed in that state's `onClose()`.
 2. Controllers are `GetxController<_XState>` with `@override final state = _XState();`
    (never a getter that constructs one).
-3. Only controller methods write state; views read public getters.
+3. Only controller methods write state (generated setters are public — views
+   must still only read).
 4. Screens get controllers from `GetInWidget(dependencies: [GetIn<T>(() => T())])`;
    app services use `Get.put(..., permanent: true)` in `main()`.
 5. `Obx`/`Obl` callbacks must read a reactive value synchronously.

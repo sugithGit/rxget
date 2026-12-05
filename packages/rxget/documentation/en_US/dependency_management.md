@@ -109,18 +109,28 @@ GetInWidget(
 Factories run lazily, so a later entry may `Get.find` an earlier one. The list
 is typed `List<GetInBase>`, so entries of different types mix freely.
 
-### Ownership: nested and repeated scopes
+### Ownership: shared scopes
 
-`GetIn` records whether **it** performed the registration:
+Scopes that ask for the same type and tag **share one instance**, which is
+deleted when the **last** of them unmounts, in whatever order they leave.
 
-- If `T` (with the same tag) is already registered when `register()` runs, the
-  `GetIn` does nothing and remembers that it does not own `T`.
-- On `dispose()`, it deletes `T` only if it registered it.
+```
+Page 1 mounts         → registers ProfileController   (1 holder)
+Page 1 pushed again   → joins the same instance        (2 holders)
+first Page 1 removed  → still registered               (1 holder)
+second Page 1 popped  → deleted, onClose() runs        (0 holders)
+```
 
-So a nested `GetIn<ProfileController>` under a scope that already provides one
-neither replaces it nor deletes it on the way out. This is what keeps pushing
-and popping the same screen twice from deleting a controller that belongs to
-the page underneath.
+| When `register()` runs, `T` + tag is… | What happens |
+| --- | --- |
+| not registered | the `GetIn` registers it (`lazyPut`, or `put` with `lazy: false`) and holds the first share |
+| registered by another scope (`GetInWidget` / `useGetIn`) | it joins that registration; the builder is not called |
+| registered by `Get.put`, `Get.lazyPut` or a `GetBuilder`'s `init` | it uses the instance and **never** deletes it |
+
+- A share left over after `Get.reset()`, `Get.delete` or `Get.replace` is
+  ignored, so a scope can never delete an instance registered after it.
+- One `GetIn` object may be registered more than once; each `register()` pairs
+  with one `dispose()`.
 
 To provide a *second* instance of the same type in a nested scope, use a
 [tag](#tags).

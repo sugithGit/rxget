@@ -206,7 +206,8 @@ class Binder<T> extends InheritedWidget {
 
 /// The BindElement is responsible for injecting dependencies into the widget
 /// tree so that they can be observed
-class BindElement<T> extends InheritedElement {
+class BindElement<T> extends InheritedElement
+    with ReactiveRebuildScheduler {
   BindElement(Binder<T> super.widget) {
     initState();
   }
@@ -390,9 +391,16 @@ class BindElement<T> extends InheritedElement {
   }
 
   /// Marks the element as dirty and schedules a rebuild.
+  ///
+  /// Safe to trigger from `controller.update()` while another widget is
+  /// building: the rebuild is then deferred until the frame ends instead of
+  /// tripping Flutter's "markNeedsBuild() called during build" assertion.
   void getUpdate() {
+    if (_controllerBuilder == null) {
+      return; // disposed
+    }
     _dirty = true;
-    markNeedsBuild();
+    requestReactiveRebuild();
   }
 
   @override

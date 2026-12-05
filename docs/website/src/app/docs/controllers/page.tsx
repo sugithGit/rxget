@@ -18,6 +18,17 @@ export default function ControllersPage() {
         automatic.
       </p>
 
+      <Callout variant="tip" title="In your app, generate this">
+        <p>
+          The hand-written state classes on this page show what rxget expects.
+          In application code, don&apos;t type them out: write a{" "}
+          <code>@getxState</code> schema and let the{" "}
+          <a href="/docs/codegen">generator</a> produce them (
+          <a href="/docs/architecture-rules">rule 7</a>). The same goes for AI
+          agents.
+        </p>
+      </Callout>
+
       <h2>GetxState</h2>
       <p>
         The base class for every state object. It declares exactly one member:

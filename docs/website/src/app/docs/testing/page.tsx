@@ -463,7 +463,10 @@ test('autosave is debounced', () {
         <p>
           <code>Obx</code> batches changes into one rebuild on a microtask.
           Asserting immediately after a write sees the old frame. One{" "}
-          <code>await tester.pump()</code> is enough.
+          <code>await tester.pump()</code> is usually enough. When the rebuild
+          adds or removes a subtree, for example an <code>Obx</code> that
+          swaps a <code>GetInWidget</code> out, the removal can land a frame
+          later. Pump twice before asserting what was disposed.
         </p>
       </Callout>
 
@@ -515,12 +518,13 @@ test('autosave is debounced', () {
   expect(c.isClosed, isTrue);
 });`}</CodeBlock>
 
-      <Callout variant="note" title="A scope never deletes what it did not register">
+      <Callout variant="note" title="Scopes share, and never delete a Get.put">
         <p>
-          If <code>CounterController</code> is already registered when the{" "}
-          <code>GetInWidget</code> mounts, the scope uses the existing instance
-          and leaves it alone on unmount. A test that pre-registers a controller
-          and then expects the scope to delete it will fail — by design.
+          If a test pre-registers <code>CounterController</code> with{" "}
+          <code>Get.put</code>, the scope uses that instance and leaves it
+          registered on unmount, by design. Two scopes for the same type share
+          one instance, so a widget test that mounts both must unmount both
+          before asserting the controller is gone.
         </p>
       </Callout>
 

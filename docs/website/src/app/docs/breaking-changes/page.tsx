@@ -107,6 +107,46 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
 
       <h2>Unreleased</h2>
 
+      <h3>Behaviour changes in dependency injection and reactivity</h3>
+      <ul>
+        <li>
+          <strong>Scopes share ownership.</strong> <code>GetInWidget</code> and{" "}
+          <code>useGetIn</code> scopes that ask for the same type and tag share
+          one instance, which is deleted when the <em>last</em> of them
+          unmounts. Previously the first scope owned it, so removing that scope
+          deleted the instance while a later scope still used it. A{" "}
+          <code>Get.put</code> registration is still never deleted by a scope.
+        </li>
+        <li>
+          <code>GetInWidget</code> disposes exactly the dependencies it
+          registered at mount, in reverse order. It no longer leaks when its
+          parent rebuilds. Changing the list after mount asserts in debug; use a
+          new <code>Key</code>.
+        </li>
+        <li>
+          <code>Get.reset()</code> now calls <code>onClose()</code> on every
+          created instance, permanent ones included, before clearing.
+        </li>
+        <li>
+          <code>onReady()</code> is skipped when the controller is closed
+          before its first frame.
+        </li>
+        <li>
+          <code>rx.trigger(v)</code> and <code>rx.update(fn)</code> always
+          notify, including <code>Obx</code>.
+        </li>
+        <li>
+          Registry keys are <code>(Type, tag)</code> records, so a tag can no
+          longer collide with another type&apos;s name.
+        </li>
+        <li>
+          Deprecated: <code>clearRouteBindings</code> on{" "}
+          <code>reset</code>/<code>resetInstance</code>, and the{" "}
+          <code>key:</code> parameter of <code>delete</code>/
+          <code>reload</code>.
+        </li>
+      </ul>
+
       <h3>The widget surface is now four widgets</h3>
       <p>
         rxget ships <code>Obx</code>, <code>Obl</code>,{" "}
