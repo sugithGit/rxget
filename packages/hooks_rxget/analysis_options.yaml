@@ -225,3 +225,4 @@ analyzer:
 
   exclude:
     - "**/*.g.dart" # Exclude generated files if needed
+    - build/**

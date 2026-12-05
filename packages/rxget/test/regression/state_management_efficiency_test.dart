@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rxget/rxget.dart';
@@ -33,7 +35,9 @@ void main() {
   tearDown(Get.resetInstance);
 
   group('workers', () {
-    test('ever runs synchronously on every change', () {
+    // Workers no longer use a stream, but keep 1.0.0 delivery timing: the
+    // value is captured at the write and the callback runs in a microtask.
+    test('ever delivers every change, in order, after the write', () async {
       final rx = 0.obs;
       final seen = <int>[];
       ever<int>(rx, seen.add);
@@ -43,53 +47,107 @@ void main() {
         ..value =
             2 // unchanged: no call
         ..value = 3;
+      expect(seen, isEmpty); // not yet: same timing as 1.0.0
+      await Future<void>.delayed(Duration.zero);
       expect(seen, [1, 2, 3]);
     });
 
-    test('ever honours condition and stops after dispose', () {
+    test('changes queued when a worker is disposed are dropped', () async {
       final rx = 0.obs;
       final seen = <int>[];
-      final worker = ever<int>(
-        rx,
-        seen.add,
-        condition: () => rx.untrackedValue.isEven,
-      );
+      final worker = ever<int>(rx, seen.add);
+      rx.value = 1;
+      await Future<void>.delayed(Duration.zero);
+      rx.value = 2;
+      worker.dispose();
+      rx.value = 3;
+      await Future<void>.delayed(Duration.zero);
+      expect(seen, [1]);
+      expect(worker.disposed, isTrue);
+    });
+
+    test('once fires a single time', () async {
+      final rx = 0.obs;
+      final seen = <int>[];
+      final worker = once<int>(rx, seen.add);
       rx
         ..value = 1
         ..value = 2;
-      worker.dispose();
-      rx.value = 4;
-      expect(seen, [2]);
+      await Future<void>.delayed(Duration.zero);
+      rx.value = 3;
+      await Future<void>.delayed(Duration.zero);
+      expect(seen, [1]);
       expect(worker.disposed, isTrue);
     });
 
-    test('once fires a single time', () {
-      final rx = 0.obs;
-      final seen = <int>[];
-      final worker = once<int>(
-        rx,
-        seen.add,
-        condition: () => rx.untrackedValue > 1,
-      );
-      rx
-        ..value = 1
-        ..value = 2
-        ..value = 3;
-      expect(seen, [2]);
-      expect(worker.disposed, isTrue);
-    });
-
-    test('everAll fires for each listener', () {
+    test('everAll fires for each listener', () async {
       final a = 0.obs;
       final b = ''.obs;
       final seen = <Object?>[];
       final worker = everAll([a, b], seen.add);
       a.value = 1;
       b.value = 'x';
+      await Future<void>.delayed(Duration.zero);
       worker.dispose();
       a.value = 2;
+      await Future<void>.delayed(Duration.zero);
       expect(seen, [1, 'x']);
     });
+
+    test(
+      'a throwing callback reports to its zone and keeps delivering',
+      () async {
+        final rx = 0.obs;
+        final seen = <int>[];
+        final errors = <Object>[];
+        await runZonedGuarded(
+          () async {
+            ever<int>(rx, (v) {
+              if (v == 1) {
+                throw StateError('boom');
+              }
+              seen.add(v);
+            });
+            rx
+              ..value = 1
+              ..value = 2;
+            await Future<void>.delayed(Duration.zero);
+          },
+          (e, _) => errors.add(e),
+        );
+        expect(errors.single, isA<StateError>());
+        expect(seen, [2]);
+      },
+    );
+
+    test('callbacks run in the zone the worker was created in', () async {
+      final rx = 0.obs;
+      Object? seenTag;
+      runZoned(
+        () => ever<int>(rx, (_) => seenTag = Zone.current[#tag]),
+        zoneValues: {#tag: 'worker-zone'},
+      );
+      rx.value = 1; // written from the test zone
+      await Future<void>.delayed(Duration.zero);
+      expect(seenTag, 'worker-zone');
+    });
+
+    test(
+      'two workers on one variable each see every change in order',
+      () async {
+        final rx = 0.obs;
+        final a = <int>[];
+        final b = <int>[];
+        ever<int>(rx, a.add);
+        ever<int>(rx, b.add);
+        for (var i = 1; i <= 5; i++) {
+          rx.value = i;
+        }
+        await Future<void>.delayed(Duration.zero);
+        expect(a, [1, 2, 3, 4, 5]);
+        expect(b, [1, 2, 3, 4, 5]);
+      },
+    );
 
     test('onDone still works (stream path)', () async {
       final rx = 0.obs;

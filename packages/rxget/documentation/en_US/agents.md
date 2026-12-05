@@ -11,8 +11,8 @@ Humans: this is also the shortest complete summary of the rules.
 - [Hard rules](#hard-rules)
 - [Canonical file layout](#canonical-file-layout)
 - [Templates](#templates)
-  - [State + controller (hand-written)](#state--controller-hand-written)
-  - [State + controller (generated)](#state--controller-generated)
+  - [State + controller (generated — the default)](#state--controller-generated--the-default)
+  - [State + controller (hand-written — exceptions only)](#state--controller-hand-written--exceptions-only)
   - [Screen with scoped controller](#screen-with-scoped-controller)
   - [View](#view)
   - [Side effects](#side-effects)
@@ -290,7 +290,9 @@ Obl(
 ```
 
 Reactions that do not need the tree (persist, refetch) are
-[workers](workers.md) created in `onInit` and disposed in `onClose`.
+[workers](workers.md) (`ever`, `once`, `everAll`) created in `onInit` and
+disposed in `onClose`. For debounce/throttle, pair `ever` with a `Timer` and
+cancel it in `onClose`.
 
 ### App-wide service
 
@@ -370,12 +372,15 @@ Testing facts agents get wrong:
 - `Get.put` does not overwrite (it keeps the old instance); register fakes **before** the code under test
   registers the real thing, or use `Get.replace`.
 - `onReady()` never runs in plain `test()`; it needs a frame (`testWidgets`).
-- Workers deliver asynchronously: `await Future<void>.delayed(Duration.zero)`.
-- `Obx`/`GetBuilder` changes need `await tester.pump()`.
-- Debounce/interval timers must be flushed with `pump(duration)` **inside** the
-  `testWidgets` body. Disposing the worker or deleting the controller does not
-  cancel a running timer (known issue), so "A Timer is still pending" fails the
-  test otherwise.
+- `ever`/`once`/`everAll` callbacks run synchronously inside the write — assert
+  right after it. Only `rx.listen`/`rx.stream` (and workers given
+  `onError`/`onDone`) are async.
+- `Obx`/`GetBuilder` changes need exactly one `await tester.pump()`. An `Obl`
+  effect runs by the next `pump()`, not synchronously on the write.
+- A `Timer` your controller started (debounce/throttle) must be cancelled or
+  elapsed **inside** the `testWidgets` body — `Get.delete` the controller (its
+  `onClose()` cancels it) or `pump` past the delay; `tearDown` is too late for
+  Flutter's "A Timer is still pending" check.
 
 Full guide: [testing.md](testing.md).
 
@@ -428,7 +433,7 @@ Do not generate any of these:
 `StateMixin`, `RxStatus`, `GetStatus`, `.obx(…)`, `change(…)`,
 `SuperController`, `FullLifeCycleController`, `FullLifeCycleMixin`,
 `GetSingleTickerProviderStateMixin`, `GetTickerProviderStateMixin`,
-an un-parameterised `GetxController`.
+`debounce`, `interval`, `Debouncer`, an un-parameterised `GetxController`.
 
 ## Common mistakes and their fixes
 
@@ -450,7 +455,8 @@ an un-parameterised `GetxController`.
 | `Get.put(controller)` in `build` | Second call is ignored; controller never deleted | `GetInWidget` |
 | `GetBuilder` as first resolver of a lazy `GetIn` controller | Deletes it on unmount while the scope lives | `autoRemove: false`, or `lazy: false` |
 | No teardown between tests | Registrations and controllers leak into the next test | `tearDown(Get.reset)` |
-| A `debounce`/`interval` callback touching a closed controller | Disposing the worker does not cancel a running timer | Start the callback with `if (isClosed) return;` |
+| Using `debounce(...)`/`interval(...)`/`Debouncer` | Removed from rxget | `ever` + a `Timer` cancelled in `onClose()` (see workers.md) |
+| Starting a `Timer` without cancelling it in `onClose()` | Fires after the controller is gone; fails widget tests | `_timer?.cancel()` in `onClose()` before `super.onClose()` |
 | Changing `GetInWidget.dependencies` on rebuild | Registered once at mount; debug assert | New `Key` on the `GetInWidget` |
 | Writing `c.state._x.value = …` in a test | Private to another library — does not compile | Use controller methods / fakes |
 | `import 'package:get/get.dart'` next to rxget | Name collisions | Use only `package:rxget/rxget.dart` |

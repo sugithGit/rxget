@@ -168,6 +168,33 @@ mixin RxObjectMixin<T> on GetListenable<T> {
   }
 }
 
+/// JSON form of an Rx value: JSON-native values (numbers, strings, bools,
+/// null, lists and maps) as they are, anything else through its own
+/// `toJson()`.
+///
+/// Calling `toJson()` on every value used to make `jsonEncode(5.obs)` throw a
+/// `NoSuchMethodError` for primitives.
+Object? _rxToJson<T>(Object? value) {
+  if (value == null ||
+      value is num ||
+      value is String ||
+      value is bool ||
+      value is List ||
+      value is Map) {
+    return value;
+  }
+  try {
+    return (value as dynamic).toJson();
+    // Translating "no toJson() on this type" into a readable error is the
+    // point of this catch.
+    // ignore: avoid_catching_errors
+  } on NoSuchMethodError {
+    throw UnsupportedError(
+      '$T cannot be converted to JSON: it has no toJson() method.',
+    );
+  }
+}
+
 /// Base Rx class that manages all the stream logic for any Type.
 abstract class _RxImpl<T> extends GetListenable<T> with RxObjectMixin<T> {
   _RxImpl(super.val);
@@ -341,13 +368,7 @@ class Rx<T> extends _RxImpl<T> {
   Rx(super.val);
 
   @override
-  dynamic toJson() {
-    try {
-      return (value as dynamic)?.toJson();
-    } on Exception catch (_) {
-      throw Exception('$T has not method [toJson]');
-    }
-  }
+  dynamic toJson() => _rxToJson<T>(value);
 }
 
 /// A reactive wrapper for nullable types.
@@ -358,13 +379,7 @@ class Rxn<T> extends Rx<T?> {
   Rxn([super.initial]);
 
   @override
-  dynamic toJson() {
-    try {
-      return (value as dynamic)?.toJson();
-    } on Exception catch (_) {
-      throw Exception('$T has not method [toJson]');
-    }
-  }
+  dynamic toJson() => _rxToJson<T>(value);
 }
 
 /// Convenience extension to make any [String] reactive.

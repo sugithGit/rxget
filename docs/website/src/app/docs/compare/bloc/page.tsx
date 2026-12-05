@@ -168,8 +168,9 @@ controller.increment();`}</CodeBlock>
       <p>
         Event transformers — <code>droppable</code>, <code>restartable</code>,{" "}
         <code>sequential</code> — give precise control over overlapping async
-        work. rxget gives you <code>debounce</code> and{" "}
-        <code>interval</code>, and the rest is yours to write.
+        work. rxget gives you <code>ever</code>, <code>everAll</code> and{" "}
+        <code>once</code>. Debouncing, throttling and the rest you build
+        yourself with a <code>Timer</code>.
       </p>
 
       <h2>Where rxget is genuinely better</h2>

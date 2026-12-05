@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rxget/rxget.dart';
@@ -175,5 +176,55 @@ void main() {
     final error = tester.takeException();
     expect(error, isA<FlutterError>());
     expect('$error', contains('GetBuilder<Ctrl> could not find a "Ctrl"'));
+  });
+
+  test('primitive Rx values encode to JSON', () {
+    expect(
+      jsonEncode({
+        'i': 5.obs,
+        'd': 1.5.obs,
+        's': 'x'.obs,
+        'b': true.obs,
+        'n': RxnInt(),
+        'l': [1, 2].obs,
+        'm': {'k': 1}.obs,
+      }),
+      '{"i":5,"d":1.5,"s":"x","b":true,"n":null,"l":[1,2],"m":{"k":1}}',
+    );
+  });
+
+  test('toJson on a type without toJson() says so', () {
+    expect(() => Foo().obs.toJson(), throwsA(isA<UnsupportedError>()));
+  });
+
+  group('nullable type arguments resolve to the registration', () {
+    test('Get.find with a nullable type', () {
+      final s = Get.put(Svc());
+      final Svc? viaInference = Get.find();
+      expect(viaInference, same(s));
+      expect(Get.find<Svc?>(), same(s));
+      expect(Get.findOrNull<Svc?>(), same(s));
+      expect(Get.isRegistered<Svc?>(), isTrue);
+    });
+
+    test('tags still apply', () {
+      final a = Get.put(Svc(), tag: 'a');
+      expect(Get.find<Svc?>(tag: 'a'), same(a));
+      expect(Get.isRegistered<Svc?>(), isFalse);
+      expect(() => Get.find<Svc?>(), throwsA(isA<Exception>()));
+    });
+
+    test('lazy registrations start once through a nullable lookup', () {
+      Get.lazyPut(Svc.new);
+      final a = Get.find<Svc?>();
+      final b = Get.find<Svc>();
+      expect(a, same(b));
+    });
+
+    test('unregistered nullable lookups behave like non-nullable ones', () {
+      expect(Get.findOrNull<Foo?>(), isNull);
+      expect(Get.isRegistered<Foo?>(), isFalse);
+      expect(() => Get.find<Foo?>(), throwsA(isA<Exception>()));
+    });
   });
 }

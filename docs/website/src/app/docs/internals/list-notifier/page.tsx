@@ -206,8 +206,10 @@ void close();                  // removes the stream listener, closes, disposes`
         <p>
           The <code>StreamController</code> is only created when something
           touches <code>.stream</code>, <code>.subject</code>,{" "}
-          <code>listen()</code> or attaches a worker. An <code>Rx</code> read
-          only by <code>Obx</code> never allocates one — which is why{" "}
+          <code>listen()</code>, or attaches a worker with{" "}
+          <code>onError</code>/<code>onDone</code>. Plain workers use a
+          listener. An <code>Rx</code> read only by <code>Obx</code> and
+          workers never allocates one — which is why{" "}
           <code>Obx</code> is cheaper than a <code>StreamBuilder</code>.
         </p>
       </Callout>

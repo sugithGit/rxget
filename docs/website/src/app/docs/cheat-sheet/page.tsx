@@ -113,8 +113,7 @@ final c = useGetIn(GetIn<C>(() => C()));`}</CodeBlock>
       <CodeBlock>{`final w1 = ever(_rx, (v) => ...);
 final w2 = everAll([_a, _b], (v) => ...);
 final w3 = once(_rx, (v) => ...);
-final w4 = debounce(_rx, (v) => ..., time: const Duration(milliseconds: 400));
-final w5 = interval(_rx, (v) => ..., time: const Duration(seconds: 2));
+// debounce / throttle: ever + a Timer you cancel in onClose (see Workers)
 
 w1.dispose();                      // or w1()
 Workers([w1, w2, w3]).dispose();
@@ -200,9 +199,9 @@ final c = Get.put(CounterController());       // onInit runs now; onReady needs 
 c.increment();
 expect(c.state.count, 1);                     // read state; write via methods
 
-await Future<void>.delayed(Duration.zero);    // let ever/once deliver
+// ever / once deliver synchronously — assert right after the write
 await tester.pump();                          // let Obx / GetBuilder rebuild
-await tester.pump(const Duration(milliseconds: 500));  // finish a debounce timer
+Get.delete<C>();                              // cancel the controller's timers in-test
 await tester.pumpWidget(const SizedBox());    // unmount a GetInWidget scope`}</CodeBlock>
 
       <p>

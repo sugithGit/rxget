@@ -357,7 +357,7 @@ class ProfileController extends GetxController<_ProfileState> {
           ["Many plain fields change together", "plain field on state + update() + GetBuilder<C>", "an Rx for each field"],
           ["Rebuild one region of a GetBuilder screen", "update(['id']) + GetBuilder(id: 'id')", "splitting into controllers"],
           ["Side effect on change, needing context (snackbar, navigation)", "Obl(() { … }, child: …)", "Get.snackbar, effects inside Obx"],
-          ["Side effect on change, no context (save, analytics)", "ever / debounce in onInit, disposed in onClose", "Obl"],
+          ["Side effect on change, no context (save, analytics)", "ever in onInit (+ a Timer for debounce), both disposed in onClose", "Obl"],
           ["Provide a controller to a screen", "GetInWidget + GetIn<T>", "Get.put in build()"],
           ["Provide a controller in a HookWidget", "useGetIn(GetIn<T>(…))", "Get.put in build()"],
         ]}
@@ -394,6 +394,7 @@ class ProfileController extends GetxController<_ProfileState> {
           ["StateMixin, change(), .obx(), GetStatus", "loading / error / data fields on the state"],
           ["Get.putAsync", "await the value, then Get.put"],
           ["Get.create", "Get.spawn"],
+          ["debounce(…), interval(…), Debouncer", "ever + a Timer the controller cancels in onClose()"],
           ["GetConnect, GetSocket", "http / dio"],
           ["'key'.tr, Translations, Get.locale", "flutter_localizations / intl"],
           ["Get.width, context.isPhone, GetUtils", "MediaQuery, your own helpers"],
@@ -423,6 +424,7 @@ class ProfileController extends GetxController<_ProfileState> {
           ["Getters written in the @getxState schema", "The generator ignores them; they never reach _State.", "extension XDerived on _XState { … } in the controller library."],
           ["state.count = 1 from a widget", "Generated setters are public, but views must only read.", "Call a controller method."],
           ["Asserting right after a write in a widget test", "Rebuild is scheduled, not immediate.", "await tester.pump() first."],
+          ["await Future.delayed(Duration.zero) before checking an ever/once callback", "Unneeded: workers run synchronously inside the write.", "Assert right after the write (only listen() and onError/onDone workers are async)."],
         ]}
       />
 

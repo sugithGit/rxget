@@ -50,7 +50,7 @@ export default function FromGetXPage() {
       <p>
         If you know GetX, you already know most of rxget. <code>.obs</code>,{" "}
         <code>Obx</code>, <code>Get.put</code>, <code>Get.find</code>,{" "}
-        <code>GetBuilder</code>, <code>ever</code>/<code>debounce</code> and the
+        <code>GetBuilder</code>, <code>ever</code>/<code>once</code> and the
         controller lifecycle all behave the way you expect. This page is about
         the differences.
       </p>
@@ -120,7 +120,7 @@ export default function FromGetXPage() {
               feature="Workers"
               getx
               rxget
-              note="ever, everAll, once, debounce, interval — unchanged."
+              note="ever, everAll, once kept (now synchronous). debounce and interval removed — use ever + Timer."
             />
             <Row
               feature="Get.put / find / lazyPut"

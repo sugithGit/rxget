@@ -238,8 +238,19 @@ count.trigger(5); // set and always notify
 count.refresh();  // notify with the current value
 ```
 
-Every observing `Obx` coalesces a burst of writes into **one** rebuild per
-microtask, so changing ten fields in a loop rebuilds each widget once.
+A write marks every observing `Obx`/`GetBuilder` dirty immediately (like
+`setState`); Flutter rebuilds each one once on the next frame, however many
+values changed. A write that happens while another widget is building is
+deferred to the end of that frame instead of throwing.
+
+To read a value **without** subscribing the widget that is building — for
+example inside an `Obx` builder where that value should not trigger rebuilds —
+use `untrackedValue`:
+
+```dart
+// In a state class: read inside Obx without making the Obx depend on it.
+int get initialCount => _initialCount.untrackedValue;
+```
 
 ### Objects and models
 
@@ -316,10 +327,10 @@ count.bindStream(someStream);                  // write every event into count;
                                                // cancelled when count is closed
 ```
 
-Stream delivery is **asynchronous** (a later microtask) — keep that in mind in
-tests. For reacting to changes inside a controller, use
-[workers](workers.md) (`ever`, `once`, `debounce`, `interval`), which wrap
-`listen` and return a disposable `Worker`.
+Stream delivery (`listen`, `stream`, `listenAndPump`) is **asynchronous** — a
+later microtask. For reacting to changes inside a controller, use
+[workers](workers.md) (`ever`, `once`, `everAll`), which run their callback
+**synchronously** right after the write and return a disposable `Worker`.
 
 ### Closing
 
@@ -363,7 +374,9 @@ GetBuilder<ProfileController>(
 ```
 
 `update()` is synchronous: the `GetBuilder` is marked dirty immediately and
-rebuilds on the next frame.
+rebuilds on the next frame (one `await tester.pump()` in tests). Calling it
+while another widget is building is safe — the rebuild is deferred to the end of
+that frame. After the controller is closed, `update()` does nothing.
 
 ## Mixing reactive and manual state
 

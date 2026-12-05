@@ -140,8 +140,6 @@ export default function ApiReferencePage() {
           ["ever", "Fires on every change."],
           ["everAll", "Fires when any of several change."],
           ["once", "Fires on the first change only."],
-          ["debounce", "Fires after changes stop."],
-          ["interval", "Fires at most once per window."],
           ["Worker", "Handle with dispose(); also callable."],
           ["Workers", "Disposes a group of workers."],
         ]}

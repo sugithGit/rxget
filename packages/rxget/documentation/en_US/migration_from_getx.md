@@ -30,7 +30,7 @@ longer does for you**.
 | --------------------------- | ------------------------ |
 | Reactive variables are declared anywhere and nobody owns closing them | Every `Rx` lives in a private `GetxState` whose `onClose()` is abstract and called by the controller |
 | Any widget can write any controller's `Rx` | State and its `Rx` fields are private; the controller is the only writer |
-| Controllers outlive their screens, or get deleted under a screen that still uses them | `GetInWidget` ties lifetime to the subtree; `GetIn` only deletes what it registered |
+| Controllers outlive their screens, or get deleted under a screen that still uses them | `GetInWidget` ties lifetime to the subtree; scopes share an instance and it is deleted only when the last one unmounts |
 | Route-bound lifetimes (`Bindings`, `SmartManagement`) break with other routers | Lifetimes follow the widget tree — works with `go_router`, `Navigator`, tabs, dialogs |
 | A framework-sized dependency: routing, HTTP, i18n, dialogs, utils | Only state + DI; depends on nothing but Flutter |
 | "Used after dispose" errors that don't say which variable | Errors name where the value was declared and where it was closed |
@@ -64,7 +64,9 @@ grep -rnE "GetConnect|GetSocket|Translations|\.tr\b|\.trParams|Get\.(changeTheme
 # Removed widgets / APIs — have direct replacements
 grep -rnE "GetView|GetWidget|GetX<|ObxValue|Observer\(|ValueBuilder|MixinBuilder|StateMixin|\.obx\(|GetStatus|SuperController|FullLifeCycle|Get\.putAsync|Get\.create|Bindings|BindingsBuilder|GetResponsive|GetSingleTickerProviderStateMixin|GetTickerProviderStateMixin" lib/
 # Ports directly
-grep -rnE "\.obs\b|Obx\(|GetBuilder|Get\.(put|find|lazyPut|delete)|ever\(|debounce\(|once\(|interval\(" lib/ | wc -l
+grep -rnE "\.obs\b|Obx\(|GetBuilder|Get\.(put|find|lazyPut|delete)|ever\(|once\(|everAll\(" lib/ | wc -l
+# Removed workers — rebuild with ever + Timer
+grep -rnE "debounce\(|interval\(|Debouncer" lib/
 ```
 
 ## Step 1 — replace routing
@@ -388,7 +390,7 @@ See the [rxget_lint README](../../../rxget_lint/README.md).
 | `Obx` | same |
 | `GetBuilder<T>`, `update([ids])`, `id`, `tag`, `init`, `filter`, `autoRemove`, `assignId`, `global` | same |
 | `Get.put`, `Get.lazyPut`, `Get.find`, `Get.delete`, `Get.deleteAll`, `Get.replace`, `Get.lazyReplace`, `Get.reload`, `Get.isRegistered`, `Get.isPrepared`, `tag`, `permanent`, `fenix` | same |
-| `ever`, `once`, `debounce`, `interval`, `everAll`, `Worker`, `Workers` | same |
+| `ever`, `once`, `everAll`, `Worker`, `Workers` | same API; callbacks now run synchronously after the write |
 | `onInit`, `onReady`, `onClose`, `initialized`, `isClosed` | same |
 | `GetxController` | now `GetxController<_PrivateState>` |
 | `RxController` | same (lifecycle only) |
@@ -409,6 +411,7 @@ See the [rxget_lint README](../../../rxget_lint/README.md).
 | `StateMixin`, `RxStatus`/`GetStatus`, `.obx()` | `loading`/`error` reactive fields + `Obx` |
 | `SuperController`, `FullLifeCycleController` | `GetxController<_S> with WidgetsBindingObserver` |
 | `GetSingleTickerProviderStateMixin`, `GetTickerProviderStateMixin` | Flutter's ticker mixins on a `State` |
+| `debounce`, `interval` workers | `ever` + a `Timer` cancelled in `onClose()` (see [workers.md](workers.md#debounce-and-throttle)) |
 | `SmartManagement` route-based disposal | `GetInWidget` scoping (`keepFactory` only sets the `lazyPut` `fenix` default) |
 
 ### Removed (use another package)

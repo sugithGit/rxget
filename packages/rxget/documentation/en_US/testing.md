@@ -22,7 +22,7 @@ one-line unit test to widget tests with fake time.
   - [GetBuilder](#getbuilder)
   - [Obl](#obl)
   - [GetInWidget scoping and disposal](#getinwidget-scoping-and-disposal)
-  - [Debounce and interval with fake time](#debounce-and-interval-with-fake-time)
+  - [Timers: debounce and throttle](#timers-debounce-and-throttle)
   - [ObxError](#obxerror)
 - [Generated state](#generated-state)
 - [Hooks](#hooks)
@@ -275,11 +275,11 @@ listener.
 
 ## Workers
 
-Workers listen to a stream, so their callbacks run **after** the current
-synchronous code. Let the event loop turn before asserting:
+`ever`, `everAll` and `once` run their callback **synchronously inside the
+write**, so assert straight after it — no `await` needed:
 
 ```dart
-test('ever sees each distinct change', () async {
+test('ever sees each distinct change', () {
   final x = 0.obs;
   final seen = <int>[];
   final w = ever<int>(x, seen.add);
@@ -287,10 +287,10 @@ test('ever sees each distinct change', () async {
   x.value = 1;
   x.value = 1; // equal: no event
   x.value = 2;
-  expect(seen, isEmpty);              // not delivered yet
-
-  await Future<void>.delayed(Duration.zero);
   expect(seen, [1, 2]);
+
+  x.refresh(); // always notifies
+  expect(seen, [1, 2, 2]);
 
   w.dispose();
   x.close();
@@ -298,8 +298,13 @@ test('ever sees each distinct change', () async {
 ```
 
 `once`, `everAll` and the `condition:` parameter are tested the same way.
-For `debounce` and `interval`, which use timers, use fake time — see
-[below](#debounce-and-interval-with-fake-time).
+
+Two exceptions are asynchronous: a worker created with `onError`/`onDone`
+(it uses the stream), and plain `rx.listen(...)` / `rx.stream`. For those, let
+the event loop turn before asserting: `await Future<void>.delayed(Duration.zero);`.
+
+Debounce/throttle built from `ever` + `Timer` need fake time — see
+[below](#timers-debounce-and-throttle).
 
 ## Widget tests
 
@@ -320,7 +325,8 @@ Widget todoScreen() => harness(
 
 ### Obx
 
-`Obx` schedules its rebuild for the next frame. Change state, then `pump()`:
+Outside a frame, a write marks the `Obx` dirty immediately (like `setState`).
+Change state, then `pump()` once:
 
 ```dart
 testWidgets('adding a todo updates the count', (tester) async {
@@ -371,8 +377,9 @@ testWidgets('Obl runs its effect on build and on change', (tester) async {
 });
 ```
 
-For a snackbar effect, assert with `find.byType(SnackBar)` after
-`await tester.pump()`.
+The effect does **not** run synchronously on the write — it runs on the next
+`tester.pump()`. For a snackbar effect, assert with `find.byType(SnackBar)`
+after `await tester.pump()`.
 
 ### GetInWidget scoping and disposal
 
@@ -392,9 +399,12 @@ testWidgets('controller lives and dies with the screen', (tester) async {
 Lazy `GetIn`s are not built until something calls `Get.find`. To assert on
 "not created yet", check `Get.isPrepared<T>()`.
 
-### Debounce and interval with fake time
+### Timers: debounce and throttle
 
-Inside `testWidgets`, timers are fake and advance with `pump(duration)`:
+rxget has no `debounce`/`interval` workers; a controller builds them from
+`ever` and its own `Timer` (see [workers.md](workers.md#debounce-and-throttle)),
+cancelling the timer in `onClose()`. Inside `testWidgets`, timers are fake and
+advance with `pump(duration)`:
 
 ```dart
 testWidgets('search is debounced by 300 ms', (tester) async {
@@ -412,35 +422,27 @@ testWidgets('search is debounced by 300 ms', (tester) async {
 });
 ```
 
-> **Known issue — always let debounce/interval timers run out.** Disposing a
-> `debounce` or `interval` worker cancels its subscription but **not** a timer
-> that is already running, so the callback can still fire after `dispose()` /
-> `onClose()`. A timer still pending at the end of a `testWidgets` body fails
-> the test with *"A Timer is still pending even after the widget tree was
-> disposed"* — even if you unmounted the scope or called `Get.delete`, and that
-> check runs before `tearDown`. Before the test ends, `pump` past the worker's
-> delay (or `async.elapse` past it with `fake_async`). In production code, guard
-> the callback with `if (isClosed) return;`.
+> A `Timer` your code created that is still pending at the end of a
+> `testWidgets` body fails the test with *"A Timer is still pending even after
+> the widget tree was disposed"*. That check runs **before** `tearDown`, so
+> clean up inside the test body: unmount the scope or `Get.delete` the
+> controller (its `onClose()` cancels the timer), or `pump` past the delay.
 
 Outside widget tests, use the [`fake_async`](https://pub.dev/packages/fake_async)
 package (add it to `dev_dependencies`):
 
 ```dart
-test('debounce', () {
+test('search is debounced', () {
   fakeAsync((async) {
-    final q = ''.obs;
-    final seen = <String>[];
-    final w = debounce<String>(q, seen.add,
-        time: const Duration(milliseconds: 300));
+    final c = Get.put(TodoController(FakeTodoRepository()));
 
-    q.value = 'a';
+    c.setQuery('a');
     async.elapse(const Duration(milliseconds: 100));
-    q.value = 'ab';
+    c.setQuery('ab');
     async.elapse(const Duration(milliseconds: 300));
 
-    expect(seen, ['ab']);
-    w.dispose();
-    q.close();
+    expect(c.searches, 1);
+    Get.delete<TodoController>(); // cancels any pending timer
   });
 });
 ```
@@ -510,6 +512,8 @@ useful regression test when you suspect a value is closed too early.
 
 ```dart
 // lib/todo/todo_controller.dart
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:rxget/rxget.dart';
 
@@ -545,14 +549,17 @@ class TodoController extends GetxController<_TodoState> {
   @override
   final state = _TodoState();
 
-  late final Worker _search;
+  late final Worker _queryWorker;
+  Timer? _debounce;
   int searches = 0;
 
   @override
   void onInit() {
     super.onInit();
-    _search = debounce<String>(state._query, (_) => searches++,
-        time: const Duration(milliseconds: 300));
+    _queryWorker = ever<String>(state._query, (_) {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 300), () => searches++);
+    });
   }
 
   Future<void> load() async {
@@ -577,7 +584,8 @@ class TodoController extends GetxController<_TodoState> {
 
   @override
   void onClose() {
-    _search.dispose();
+    _queryWorker.dispose();
+    _debounce?.cancel();
     super.onClose();
   }
 }
@@ -703,9 +711,9 @@ void main() {
 | Fake is ignored | Real implementation registered first, `put` does not overwrite | Register the fake earlier, or `Get.replace` |
 | `Get.find<Repo>()` throws with a fake registered | Registered as the concrete type | `Get.put<Repo>(FakeRepo())` |
 | `onReady()` logic not running | Plain `test()` draws no frames | `testWidgets`, or call the method directly |
-| Worker callback "didn't fire" | Stream delivery is async | `await Future<void>.delayed(Duration.zero)` |
+| `listen`/`stream` callback "didn't fire" | Stream delivery is async (workers are not) | `await Future<void>.delayed(Duration.zero)` |
 | UI didn't change after a write | No frame pumped | `await tester.pump()` |
-| "A Timer is still pending" | Debounce/interval timer outstanding at test end (disposing the worker does not cancel it) | `pump` past the delay before the test ends |
+| "A Timer is still pending" | A `Timer` your code started is still running at test end | `Get.delete` the controller (cancels it in `onClose`) or `pump` past the delay, inside the test body |
 | Captured list events all equal | Rx collections emit the same object | Count notifications or copy in the listener |
 | `ObxError` in a widget test | `Obx`/`Obl` read nothing reactive | Read the `Rx` (via its getter) inside the builder |
 | Cannot set up state in a test | `_state` is private | Constructor parameters, or a fake that returns the data |
@@ -719,4 +727,4 @@ void main() {
 - [ ] Every controller method that changes state has a unit test.
 - [ ] Each screen has a widget test for its main interaction and one for
       disposal on unmount.
-- [ ] Workers with timers are tested with fake time, pumped past their delay before the test ends.
+- [ ] Timer-based logic (debounce, throttle) is tested with fake time, and the timer is cancelled or elapsed inside the test body.

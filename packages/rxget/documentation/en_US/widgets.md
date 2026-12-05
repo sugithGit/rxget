@@ -27,8 +27,11 @@ Obx(() => Text('${controller.state.count}'))
 
 - Every reactive value read **while the builder runs** becomes a dependency —
   directly (`rx.value`) or through getters (`state.count`).
-- When any dependency changes, the `Obx` rebuilds once (writes in the same
-  microtask are coalesced).
+- When any dependency changes, the `Obx` is marked dirty immediately (like
+  `setState`) and rebuilds once on the next frame, however many values changed.
+  A change during another widget's build is deferred to the end of that frame.
+  In widget tests, one `await tester.pump()` shows the new UI.
+- Read a value without subscribing with `rx.untrackedValue`.
 - Dependencies are re-collected on every build. A value no longer read (e.g.
   behind an `if`) is unsubscribed and released.
 - On unmount, all subscriptions are dropped.
@@ -80,8 +83,9 @@ Obl(
 ```
 
 - Runs the effect once during build (to register reads), then **again whenever a
-  value it read changes** — in a microtask, coalesced, without rebuilding
-  `child`.
+  value it read changes** — not synchronously inside the write but in a
+  microtask after it, coalesced, without rebuilding `child`. In widget tests
+  it has run by the next `await tester.pump()`.
 - The effect takes no arguments. Use the `context` of the enclosing `build`.
 - Errors thrown by the effect are reported via `FlutterError.reportError` and
   rethrown.

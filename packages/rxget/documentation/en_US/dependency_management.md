@@ -7,7 +7,7 @@ rxget has a single, global, context-free container reached through `Get`, plus
 - [Scoped registration: GetInWidget and GetIn](#scoped-registration-getinwidget-and-getin)
   - [Lazy vs eager](#lazy-vs-eager)
   - [Several dependencies, and dependencies between them](#several-dependencies-and-dependencies-between-them)
-  - [Ownership: nested and repeated scopes](#ownership-nested-and-repeated-scopes)
+  - [Ownership: shared scopes](#ownership-shared-scopes)
   - [Changing the dependencies](#changing-the-dependencies)
 - [The container API](#the-container-api)
   - [Registering](#registering)

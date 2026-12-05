@@ -249,6 +249,7 @@ class FeedController extends GetxController<_FeedState> {
   final state = _FeedState();
 
   Timer? _poll;
+  Timer? _debounce;
   late final Worker _searchWorker;
   StreamSubscription<Post>? _live;
 
@@ -256,11 +257,10 @@ class FeedController extends GetxController<_FeedState> {
   void onInit() {
     super.onInit();
     // Debounce search so typing does not hit the network per keystroke
-    _searchWorker = debounce(
-      state._query,
-      _search,
-      time: const Duration(milliseconds: 400),
-    );
+    _searchWorker = ever<String>(state._query, (q) {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 400), () => _search(q));
+    });
     _live = repository.livePosts.listen(state._posts.add);
   }
 
@@ -274,6 +274,7 @@ class FeedController extends GetxController<_FeedState> {
   @override
   void onClose() {
     _poll?.cancel();
+    _debounce?.cancel();
     _searchWorker.dispose();
     _live?.cancel();
     super.onClose();                               // closes _posts and _query

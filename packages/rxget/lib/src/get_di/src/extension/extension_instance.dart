@@ -304,7 +304,7 @@ extension Inst on GetInterface {
   S find<S>({String? tag}) {
     // One hash lookup on the hot path. `find` runs from build methods, so it
     // should not build strings or look the key up several times.
-    final dep = _singl[_getKey(S, tag)];
+    final dep = _lookup<S>(tag);
     if (dep == null) {
       final tagged = tag == null ? '' : ' with tag "$tag"';
       final tagArg = tag == null ? '' : ', tag: "$tag"';
@@ -324,7 +324,7 @@ extension Inst on GetInterface {
   /// The findOrNull method will return the instance if it is registered;
   /// otherwise, it will return null.
   S? findOrNull<S>({String? tag}) {
-    final dep = _singl[_getKey(S, tag)];
+    final dep = _lookup<S>(tag);
     if (dep == null) {
       return null;
     }
@@ -548,7 +548,33 @@ extension Inst on GetInterface {
 
   /// Check if a Class Instance<[S]> (or [tag]) is registered in memory.
   /// - [tag] is optional, if you used a [tag] to register the Instance.
-  bool isRegistered<S>({String? tag}) => _singl.containsKey(_getKey(S, tag));
+  bool isRegistered<S>({String? tag}) => _lookup<S>(tag) != null;
+
+  /// The registration for [S] and [tag].
+  ///
+  /// A nullable type argument resolves to the registration of its
+  /// non-nullable type, so `Service? s = Get.find();` finds a `Service`
+  /// registered with `Get.put(Service())`. That fallback runs only after the
+  /// direct lookup missed and only for nullable types, so the hot path stays a
+  /// single hash lookup.
+  _InstanceBuilderFactory? _lookup<S>(String? tag) {
+    final dep = _singl[_getKey(S, tag)];
+    // `null is S` is true exactly when S is nullable (S?, dynamic, Object?).
+    if (dep != null || null is! S) {
+      return dep;
+    }
+    final name = '$S';
+    if (!name.endsWith('?')) {
+      return null; // dynamic, Object?...
+    }
+    final base = name.substring(0, name.length - 1);
+    for (final entry in _singl.entries) {
+      if (entry.key.$2 == tag && '${entry.key.$1}' == base) {
+        return entry.value;
+      }
+    }
+    return null;
+  }
 
   /// Checks if a lazy factory callback `Get.lazyPut()` that returns an
   /// Instance<[S]> is registered in memory.

@@ -199,7 +199,7 @@ Obl(
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4">Debounce or throttle</td>
-              <td className="py-2 font-mono text-xs">debounce / interval</td>
+              <td className="py-2 font-mono text-xs">ever + a Timer (see Workers)</td>
             </tr>
             <tr>
               <td className="py-2 pr-4">Run exactly once</td>

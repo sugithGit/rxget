@@ -5,7 +5,7 @@ import { PageNav } from "@/components/docs/PageNav";
 export const metadata = {
   title: "Workers — rxget",
   description:
-    "ever, everAll, once, debounce and interval: reacting to a reactive variable with logic instead of a rebuild.",
+    "ever, everAll and once: reacting to a reactive variable with logic instead of a rebuild. Synchronous delivery, disposal, and debounce/throttle recipes built on ever and a Timer.",
 };
 
 export default function WorkersPage() {
@@ -14,11 +14,11 @@ export default function WorkersPage() {
       <h1>Workers</h1>
       <p className="lead">
         A worker runs a callback when a reactive variable changes. Where{" "}
-        <code>Obx</code> rebuilds a widget, a worker runs logic — a network
-        call, a log, a write to disk.
+        <code>Obx</code> rebuilds a widget, a worker runs logic: a network
+        call, a log line, a write to disk.
       </p>
 
-      <h2>The five workers</h2>
+      <h2>The three workers</h2>
 
       <div className="not-prose my-6 overflow-x-auto">
         <table className="w-full border-collapse text-sm">
@@ -31,46 +31,61 @@ export default function WorkersPage() {
           </thead>
           <tbody className="text-muted-foreground">
             <tr className="border-b border-border/50">
-              <td className="py-2 pr-4 font-mono text-xs text-foreground">
-                ever
-              </td>
+              <td className="py-2 pr-4 font-mono text-xs text-foreground">ever</td>
               <td className="py-2 pr-4">Every change</td>
               <td className="py-2">Persist a setting, log a transition</td>
             </tr>
             <tr className="border-b border-border/50">
-              <td className="py-2 pr-4 font-mono text-xs text-foreground">
-                everAll
-              </td>
+              <td className="py-2 pr-4 font-mono text-xs text-foreground">everAll</td>
               <td className="py-2 pr-4">Any of several change</td>
               <td className="py-2">Revalidate a form</td>
             </tr>
-            <tr className="border-b border-border/50">
-              <td className="py-2 pr-4 font-mono text-xs text-foreground">
-                once
-              </td>
+            <tr>
+              <td className="py-2 pr-4 font-mono text-xs text-foreground">once</td>
               <td className="py-2 pr-4">The first change only</td>
               <td className="py-2">One-time setup after first load</td>
-            </tr>
-            <tr className="border-b border-border/50">
-              <td className="py-2 pr-4 font-mono text-xs text-foreground">
-                debounce
-              </td>
-              <td className="py-2 pr-4">After changes stop</td>
-              <td className="py-2">Search-as-you-type</td>
-            </tr>
-            <tr>
-              <td className="py-2 pr-4 font-mono text-xs text-foreground">
-                interval
-              </td>
-              <td className="py-2 pr-4">At most once per window</td>
-              <td className="py-2">Rate-limit a rapid stream</td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <h2>ever</h2>
+      <Callout variant="note" title="debounce and interval were removed">
+        <p>
+          Time-based behaviour is built from <code>ever</code> and a{" "}
+          <code>Timer</code> the controller owns. See{" "}
+          <a href="#debounce">the recipes below</a>. They are a few lines, and
+          the timer is cancelled in the same <code>onClose()</code> as the
+          worker, so nothing can fire after the controller is gone.
+        </p>
+      </Callout>
 
+      <h2>Delivery is synchronous</h2>
+      <p>
+        A worker listens to the variable directly. Its callback runs{" "}
+        <em>inside</em> the write, before the next line of your code:
+      </p>
+      <CodeBlock>{`ever<int>(state._count, (c) => print('worker: $c'));
+
+state._count.value = 1;   // prints "worker: 1" here
+print('after write');     // then this`}</CodeBlock>
+      <ul>
+        <li>
+          Keep callbacks short. Anything slow belongs in an <code>async</code>{" "}
+          method the callback starts without awaiting.
+        </li>
+        <li>
+          In tests, assert right after the write. There&apos;s no need to
+          yield to the event loop.
+        </li>
+        <li>
+          Passing <code>onError</code> or <code>onDone</code> switches that
+          worker to the variable&apos;s stream, and delivery becomes
+          asynchronous (a later microtask). <code>rx.listen(…)</code> and{" "}
+          <code>rx.stream</code> are always asynchronous.
+        </li>
+      </ul>
+
+      <h2>ever</h2>
       <CodeBlock>{`@override
 void onInit() {
   super.onInit();
@@ -81,7 +96,6 @@ void onInit() {
 }`}</CodeBlock>
 
       <p>The callback can be skipped with a condition:</p>
-
       <CodeBlock>{`ever(
   state._count,
   (int v) => analytics.log('count_milestone', v),
@@ -90,95 +104,125 @@ void onInit() {
 
       <h2>everAll</h2>
       <p>
-        Watches a list of reactive variables and fires when any of them changes.
-        The callback receives the value that changed.
+        Watches a list of reactive variables and fires when any of them
+        changes. The callback receives the value that changed.
       </p>
-
       <CodeBlock>{`everAll([state._email, state._password, state._name], (_) {
   state._isValid.value = _validateForm();
 });`}</CodeBlock>
 
       <h2>once</h2>
-
-      <CodeBlock>{`once(state._user, (User u) {
-  analytics.identify(u.id);     // runs on the first user, never again
+      <CodeBlock>{`once(state._user, (User? u) {
+  analytics.identify(u!.id);     // runs on the first change, never again
 });`}</CodeBlock>
 
-      <h2>debounce</h2>
+      <h2 id="debounce">Recipe: debounce</h2>
       <p>
-        Waits until writes stop for the given duration, then fires with the last
-        value. Defaults to 800 ms.
+        Run once, a fixed time after changes <em>stop</em>, with the last
+        value. Search-as-you-type is the classic case.
+      </p>
+      <CodeBlock title="search_controller.dart">{`class SearchController extends GetxController<_SearchState> {
+  @override
+  final state = _SearchState();
+
+  late final Worker _queryWorker;
+  Timer? _debounce;
+
+  @override
+  void onInit() {
+    super.onInit();
+    _queryWorker = ever<String>(state._query, (q) {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 300), () => _search(q));
+    });
+  }
+
+  @override
+  void onClose() {
+    _queryWorker.dispose();
+    _debounce?.cancel();          // nothing fires after close
+    super.onClose();
+  }
+
+  void setQuery(String q) => state._query.value = q;
+  Future<void> _search(String q) async { /* … */ }
+}`}</CodeBlock>
+      <p>
+        Typing <code>&quot;flutter&quot;</code> writes seven times. The search
+        runs once, 300&nbsp;ms after the last keystroke.
       </p>
 
-      <CodeBlock>{`debounce(
-  state._query,
-  (String q) => _search(q),
-  time: const Duration(milliseconds: 400),
-);`}</CodeBlock>
-
+      <h2>Recipe: throttle</h2>
       <p>
-        Typing <code>&quot;flutter&quot;</code> writes seven times; the search
-        runs once, 400 ms after the last keystroke.
+        Run immediately, then ignore changes for a window. Useful for
+        rate-limiting scroll or resize analytics.
       </p>
+      <CodeBlock>{`late final Worker _scrollWorker;
+Timer? _throttle;
 
-      <h2>interval</h2>
-      <p>
-        The opposite trade: fires immediately, then ignores writes for the
-        window. Defaults to one second.
-      </p>
+@override
+void onInit() {
+  super.onInit();
+  _scrollWorker = ever<double>(state._scrollOffset, (offset) {
+    if (_throttle?.isActive ?? false) return;          // inside the window
+    analytics.log('scroll', offset);
+    _throttle = Timer(const Duration(seconds: 2), () {});
+  });
+}
 
-      <CodeBlock>{`interval(
-  state._scrollOffset,
-  (double offset) => analytics.log('scroll', offset),
-  time: const Duration(seconds: 2),
-);`}</CodeBlock>
+@override
+void onClose() {
+  _scrollWorker.dispose();
+  _throttle?.cancel();
+  super.onClose();
+}`}</CodeBlock>
 
-      <Callout variant="tip" title="debounce vs interval">
+      <Callout variant="warning" title="Cancel your timers in onClose()">
         <p>
-          <code>debounce</code> answers &ldquo;tell me when they have stopped
-          typing&rdquo;. <code>interval</code> answers &ldquo;tell me at most
-          once every N seconds while this keeps changing&rdquo;. Search uses
-          debounce; scroll analytics uses interval.
+          A <code>Timer</code> outlives the controller unless you cancel it.
+          In a widget test, one still pending when the test body ends fails
+          with &ldquo;A Timer is still pending&rdquo;, and{" "}
+          <code>tearDown</code> runs too late to help. Delete the controller
+          (or unmount its scope) inside the test, or pump past the delay. See{" "}
+          <a href="/docs/testing">Testing</a>.
         </p>
       </Callout>
 
       <h2>Disposing workers</h2>
       <p>
-        Every worker returns a <code>Worker</code> handle. A worker holds a
-        stream subscription on the variable, so it must be disposed.
+        Every worker returns a <code>Worker</code> handle that holds a listener
+        on the variable. Dispose it in <code>onClose()</code>.
       </p>
+      <CodeBlock>{`late final Worker _themeWorker;
 
-      <CodeBlock>{`class FeedController extends GetxController<_FeedState> {
-  @override
-  final state = _FeedState();
+@override
+void onInit() {
+  super.onInit();
+  _themeWorker = ever(state._isDarkMode, _persistTheme);
+}
 
-  late final Worker _searchWorker;
-
-  @override
-  void onInit() {
-    super.onInit();
-    _searchWorker = debounce(state._query, _search);
-  }
-
-  @override
-  void onClose() {
-    _searchWorker.dispose();
-    super.onClose();
-  }
+@override
+void onClose() {
+  _themeWorker.dispose();
+  super.onClose();
 }`}</CodeBlock>
-
       <p>
-        <code>Worker</code> is also callable, so <code>_searchWorker()</code> is
-        shorthand for <code>dispose()</code>.
+        <code>Worker</code> is also callable, so <code>_themeWorker()</code>{" "}
+        is shorthand for <code>dispose()</code>.
       </p>
 
       <h3>Disposing several at once</h3>
+      <CodeBlock>{`late final Workers _workers;
 
-      <CodeBlock>{`final _workers = Workers([
-  ever(state._a, _onA),
-  debounce(state._b, _onB),
-  interval(state._c, _onC),
-]);
+@override
+void onInit() {
+  super.onInit();
+  _workers = Workers([
+    ever(state._a, _onA),
+    ever(state._b, _onB),
+    once(state._c, _onC),
+  ]);
+}
 
 @override
 void onClose() {
@@ -186,22 +230,13 @@ void onClose() {
   super.onClose();
 }`}</CodeBlock>
 
-      <Callout variant="warning" title="Workers allocate a stream">
-        <p>
-          Attaching a worker creates the variable&apos;s{" "}
-          <code>StreamController</code>, which an <code>Rx</code> observed only
-          by <code>Obx</code> never needs. Use workers for logic, not to drive
-          rebuilds.
-        </p>
-      </Callout>
-
       <h2>Shared options</h2>
-      <p>All five accept the same stream parameters:</p>
-
+      <p>All three accept the same parameters:</p>
       <CodeBlock>{`ever(
   state._value,
   _onChange,
   condition: () => state.isEnabled,   // skip the callback when false
+  // Either of these switches to async, stream-based delivery:
   onError: (Object e) => log(e),
   onDone: () => log('stream closed'),
   cancelOnError: false,
@@ -210,25 +245,25 @@ void onClose() {
       <h2>Workers and equal values</h2>
       <p>
         Writing a value equal to the current one does not notify, so no worker
-        fires. Use <code>trigger()</code> when you need the event regardless.
+        fires. Use <code>trigger(v)</code> to set and notify anyway, or{" "}
+        <code>refresh()</code> to re-announce the current value, for example
+        after mutating an object in place.
       </p>
-
       <CodeBlock>{`final _retry = 0.obs;
 ever(_retry, (_) => _attemptConnection());
 
 _retry.value = 0;    // nothing happens — same value
-_retry.trigger(0);   // fires the worker`}</CodeBlock>
+_retry.trigger(0);   // fires the worker
+_retry.refresh();    // fires it again with the current value`}</CodeBlock>
 
       <h2>Worker or Obx?</h2>
-
       <CodeBlock>{`// Rebuild a widget → Obx
 Obx(() => Text('\${controller.state.count}'))
 
 // Run logic → worker
 ever(state._count, (int c) => analytics.log('count', c));
 
-// Both, on the same variable — this is fine
-`}</CodeBlock>
+// Both, on the same variable — this is fine`}</CodeBlock>
 
       <PageNav
         prev={{ title: "Dependency Injection", href: "/docs/dependency-injection" }}

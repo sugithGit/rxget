@@ -162,26 +162,40 @@ void reportRead() {
   → GetListenable.value=
   → refresh()
   → _notifyUpdate()           // calls each registered updater
-  → ObxElement.getUpdate()`}</CodeBlock>
+  → ObxElement → requestReactiveRebuild()`}</CodeBlock>
 
       <h3>6. The rebuild is coalesced</h3>
 
-      <CodeBlock title="simple_builder.dart">{`void getUpdate() {
-  final scope = _scope;
-  if (scope == null || scope.isClosed || _rebuildScheduled) return;
+      <CodeBlock title="rebuild_scheduler.dart (shared by Obx and GetBuilder)">{`mixin ReactiveRebuildScheduler on Element {
+  bool _rebuildDeferred = false;
 
-  _rebuildScheduled = true;
-  scheduleMicrotask(() {
-    _rebuildScheduled = false;
-    if (_scope == null || _scope!.isClosed || !mounted) return;
-    markNeedsBuild();
-  });
+  void requestReactiveRebuild([bool Function()? stillWanted]) {
+    if (!mounted) return;
+    // Outside a build: mark dirty now, exactly like setState.
+    if (SchedulerBinding.instance.schedulerPhase !=
+        SchedulerPhase.persistentCallbacks) {
+      markNeedsBuild();
+      return;
+    }
+    // During a build (another widget wrote while building): defer once.
+    if (_rebuildDeferred) return;
+    _rebuildDeferred = true;
+    scheduleMicrotask(() {
+      _rebuildDeferred = false;
+      if (mounted && (stillWanted?.call() ?? true)) markNeedsBuild();
+    });
+  }
 }`}</CodeBlock>
 
       <p>
-        A hundred writes in one turn schedule one microtask. The{" "}
-        <code>mounted</code> check inside the microtask covers the case where
-        the widget is removed between the write and the microtask running.
+        Outside a frame, a write marks the element dirty on the spot, just
+        like <code>setState</code>. A hundred writes in one turn still produce
+        one rebuild, because an element that is already dirty is built once on
+        the next frame. If the write happens <em>during</em> a build (a
+        controller updated from another widget&apos;s <code>build</code>),
+        calling <code>markNeedsBuild</code> would throw, so the request is
+        deferred to a single microtask that re-checks <code>mounted</code> 
+        first.
       </p>
 
       <h2>Why the tracking set uses identity</h2>

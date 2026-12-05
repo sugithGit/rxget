@@ -1,6 +1,17 @@
 ## Unreleased — correctness & performance
 
 ### Fixed
+* Writing to reactive state while Flutter is building (another widget's
+  `build`, `initState`, `didChangeDependencies`, `LayoutBuilder`, lazy list
+  items, a controller's `onInit`/`onClose` during mount/unmount) no longer
+  throws "markNeedsBuild() called during build" for `GetBuilder`; the update
+  is applied right after the frame, as it already was for `Obx`.
+* `rx.toJson()` / `jsonEncode` crashed for primitive values (`5.obs`) with a
+  `NoSuchMethodError`. JSON-native values are now returned as-is; other types
+  use their `toJson()`, or throw an `UnsupportedError` naming the type.
+* `Service? s = Get.find();` (any nullable type argument, including
+  `useGetIn` assigned to a nullable variable) threw "not found". Nullable
+  lookups now resolve to the non-nullable registration.
 * Scoped controllers are now reference-counted. Opening the same page twice
   shares the controller the first page created; it is destroyed when the
   last page using it closes, in any order. Previously, removing the first page
@@ -33,9 +44,11 @@
 
 ### Improved
 * Workers (`ever`, `everAll`, `once`) subscribe directly to the variable
-  instead of going through a stream: ~97× faster per change, and the callback
-  now runs **synchronously** right after the write (it used to run in a later
-  microtask). Passing `onError`/`onDone` keeps the old stream-based delivery.
+  instead of going through a stream: ~32× faster per change. Delivery timing
+  is unchanged from 1.0.0 — the value is captured at the write and the
+  callback runs in a microtask afterwards, in order, in the zone the worker
+  was created in; a throwing callback reports to that zone and later changes
+  are still delivered. Passing `onError`/`onDone` keeps the stream-based path.
 * `Obx` and `GetBuilder` share one rebuild rule: outside a frame they mark
   themselves dirty immediately (like `setState`, no microtask); during a build
   the rebuild is deferred to the end of the frame. `controller.update()` called

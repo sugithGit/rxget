@@ -26,10 +26,8 @@ Flags: `initialized` (after `onInit`), `isClosed` (after `onClose`).
   them, but do not rely on the container awaiting it.
 - After an `await`, check `isClosed` before touching anything other than state
   (writes to closed `Rx` values are ignored; other side effects are not).
-- `debounce`/`interval` callbacks can fire after `onClose()` (disposing the
-  worker does not cancel a timer that is already running — see
-  [workers.md](workers.md#known-issue-pending-timers)). Start such callbacks
-  with `if (isClosed) return;`.
+- Cancel every `Timer` the controller started in `onClose()`, so nothing runs
+  after the controller is gone.
 
 ```dart
 class SearchController extends GetxController<_SearchState> {
@@ -39,14 +37,18 @@ class SearchController extends GetxController<_SearchState> {
   @override
   final state = _SearchState();
 
-  late final Worker _debouncer;
+  late final Worker _queryWorker;
+  Timer? _debounce;
   final queryField = TextEditingController();
 
   @override
   void onInit() {
     super.onInit();
-    _debouncer = debounce<String>(state._query, _search,
-        time: const Duration(milliseconds: 300));
+    // Debounce: run the search 300 ms after the last keystroke.
+    _queryWorker = ever<String>(state._query, (q) {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 300), () => _search(q));
+    });
   }
 
   @override
@@ -55,7 +57,6 @@ class SearchController extends GetxController<_SearchState> {
   }
 
   Future<void> _search(String q) async {
-    if (isClosed) return; // a pending debounce timer can fire after onClose
     final results = await _api.search(q);
     if (isClosed) return;
     state._results.assignAll(results);
@@ -65,7 +66,8 @@ class SearchController extends GetxController<_SearchState> {
 
   @override
   void onClose() {
-    _debouncer.dispose();
+    _queryWorker.dispose();
+    _debounce?.cancel();
     queryField.dispose();
     super.onClose(); // closes state
   }
@@ -79,8 +81,8 @@ class SearchController extends GetxController<_SearchState> {
 | `Get.put(c)`                             | immediately       | — |
 | `Get.lazyPut(() => c)`                   | on first `find`   | — |
 | `Get.spawn(() => c)`                     | on every `find` (new instance) | never by the container |
-| `GetIn(() => c)` (lazy)                  | on first `find`   | when `GetInWidget` unmounts (if it registered `c`) |
-| `GetIn(() => c, lazy: false)`            | in `GetInWidget.initState` | when `GetInWidget` unmounts (if it registered `c`) |
+| `GetIn(() => c)` (lazy)                  | on first `find`   | when the last `GetInWidget` sharing `c` unmounts |
+| `GetIn(() => c, lazy: false)`            | in `GetInWidget.initState` | when the last `GetInWidget` sharing `c` unmounts |
 | `GetBuilder(init: c)` (not registered)   | on first build    | when it unmounts, if `autoRemove` (default) |
 | `Get.delete<C>()`                        | —                 | yes |
 | `Get.deleteAll(force: true)`             | —                 | yes, for every instance |

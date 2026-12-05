@@ -131,6 +131,7 @@ grep -rnE "Get\\.(width|height)|context\\.(width|height|isPhone|isTablet)|GetUti
 grep -rnE "GetView|GetWidget|GetX<|ObxValue|Observer\\(|ValueBuilder|MixinBuilder" lib/
 grep -rnE "StateMixin|\\.obx\\(|change\\(|GetStatus|RxStatus|SuperController|FullLifeCycle" lib/
 grep -rnE "Get\\.putAsync|Get\\.create|Bindings|BindingsBuilder|Get\\.smartManagement" lib/
+grep -rnE "\\bdebounce\\(|\\binterval\\(" lib/      # removed workers
 
 # Ports directly
 grep -rnE "Get\\.(put|find|lazyPut|delete)|\\.obs\\b|Obx\\(|GetBuilder" lib/ | wc -l`}</CodeBlock>
@@ -383,10 +384,27 @@ class AppController extends GetxController<_AppState> with WidgetsBindingObserve
 
       <h3>Workers</h3>
       <p>
-        Workers port unchanged. Keep the <code>Worker</code> handle and
-        dispose it in <code>onClose()</code>. The variable now lives on the
-        state: <code>ever(state._query, …)</code>.
+        <code>ever</code>, <code>everAll</code> and <code>once</code> port
+        unchanged, except that callbacks now run synchronously during the
+        write. Keep the <code>Worker</code> handle and dispose it in{" "}
+        <code>onClose()</code>. The variable now lives on the state:{" "}
+        <code>ever(state._query, …)</code>.
       </p>
+      <p>
+        <code>debounce</code> and <code>interval</code> do not exist. Rebuild
+        them on <code>ever</code> with a <code>Timer</code> the controller
+        cancels in <code>onClose()</code>:
+      </p>
+      <CodeBlock>{`// Before (GetX)
+debounce(query, _search, time: const Duration(milliseconds: 400));
+
+// After
+Timer? _debounce;
+_worker = ever<String>(state._query, (q) {
+  _debounce?.cancel();
+  _debounce = Timer(const Duration(milliseconds: 400), () => _search(q));
+});
+// onClose(): _worker.dispose(); _debounce?.cancel();`}</CodeBlock>
 
       <h2>Step 7 — port the views</h2>
       <CodeBlock>{`// Reads: drop .value, go through state
@@ -493,7 +511,7 @@ Get.spawn<RowController>(() => RowController());`}</CodeBlock>
           [".obs, Rx<T>, Rxn<T>, RxInt, RxList, RxMap, RxSet…", "Identical. Declare them in a private GetxState."],
           ["Obx", "Identical."],
           ["GetBuilder, update([ids])", "Identical."],
-          ["ever, everAll, once, debounce, interval", "Identical."],
+          ["ever, everAll, once", "Same API. Callbacks now run synchronously during the write."],
           ["Get.put / find / lazyPut / delete / deleteAll", "Identical. Get.reset() also closes controllers."],
           ["Get.replace / lazyReplace / isRegistered / putOrFind / findOrNull", "Identical."],
           ["tag, permanent, fenix", "Identical."],
@@ -514,6 +532,7 @@ Get.spawn<RowController>(() => RowController());`}</CodeBlock>
           ["MixinBuilder", "GetBuilder wrapping an Obx"],
           ["ValueBuilder", "StatefulWidget + setState"],
           ["StateMixin, RxStatus, GetStatus, .obx()", "loading / error / data fields + Obx"],
+          ["debounce, interval", "ever + a Timer cancelled in onClose() (see Workers)"],
           ["SuperController, FullLifeCycleController", "GetxController<_S> with WidgetsBindingObserver"],
           ["GetTickerProviderStateMixin", "Flutter's TickerProviderStateMixin on a State"],
           ["GetMaterialApp, Get.to, Get.back, Get.arguments", "MaterialApp + Navigator or go_router"],

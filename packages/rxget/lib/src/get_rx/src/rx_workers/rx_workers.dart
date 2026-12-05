@@ -40,13 +40,17 @@ class Workers {
 /// Subscribes [onChange] to [listener] and returns the function that
 /// unsubscribes it.
 ///
-/// Workers attach straight to the variable's listener list: no stream, no
-/// per-event allocation, no microtask hop. [onChange] runs synchronously,
-/// right after the write that changed the value.
+/// Workers attach straight to the variable's listener list instead of going
+/// through a broadcast stream (no `StreamController`, no event objects).
+///
+/// Delivery timing is the same as in 1.0.0: the value is captured at the
+/// write, and [onChange] runs in a microtask right after it, in write order.
+/// That keeps `condition` closures and code that awaits after a write
+/// behaving exactly as before. Changes still queued when the worker is
+/// disposed are dropped, as a cancelled stream subscription drops them.
 ///
 /// Error and done events only exist on the stream, so when [onError] or
-/// [onDone] is given the worker listens to the stream instead (the previous
-/// behaviour, delivered asynchronously).
+/// [onDone] is given the worker listens to the stream instead.
 Future<void> Function() _subscribe<T>(
   GetListenable<T> listener,
   void Function(T value) onChange, {
@@ -64,18 +68,46 @@ Future<void> Function() _subscribe<T>(
         )
         .cancel;
   }
-  final remove = listener.addListener(
-    () => onChange(listener.untrackedValue),
-  );
-  return () async => remove();
+  // Like a stream subscription: runs in the zone it was created in, and an
+  // error thrown by the callback goes to that zone instead of stopping
+  // delivery.
+  final deliver = Zone.current.bindUnaryCallbackGuarded<T>(onChange);
+  var cancelled = false;
+  List<T>? queued;
+
+  void flush() {
+    final batch = queued!;
+    queued = null;
+    for (final value in batch) {
+      if (cancelled) {
+        return;
+      }
+      deliver(value);
+    }
+  }
+
+  final remove = listener.addListener(() {
+    final value = listener.untrackedValue;
+    final pending = queued;
+    if (pending == null) {
+      queued = <T>[value];
+      scheduleMicrotask(flush);
+    } else {
+      pending.add(value);
+    }
+  });
+  return () async {
+    cancelled = true;
+    remove();
+  };
 }
 
 ///
 /// Called every time [listener] changes. As long as the [condition]
 /// returns true.
 ///
-/// [callback] runs synchronously after each change (or on the stream, i.e.
-/// asynchronously, when [onError]/[onDone] is passed).
+/// [callback] runs in a microtask after each change, with the value that
+/// change wrote.
 ///
 /// ```dart
 /// class _CountController extends GetxController<_CountState> {

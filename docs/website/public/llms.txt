@@ -1,8 +1,8 @@
 # rxget
 
-> rxget is a Flutter state-management and dependency-injection library forked from GetX. It keeps reactivity (.obs, Obx) and DI (Get.put/find, GetInWidget) and removes everything else (routing, snackbars, HTTP, translations, GetView, StateMixin). It is NOT GetX: GetX APIs not listed here do not exist.
+> rxget is a Flutter state-management and dependency-injection library forked from GetX. It keeps reactivity (.obs, Obx) and DI (Get.put/find, GetInWidget) and removes everything else (routing, snackbars, HTTP, translations, GetView, StateMixin, debounce/interval workers). It is NOT GetX: GetX APIs not listed here do not exist.
 
-Core rules: every reactive variable is a private field of a private `_XState extends GetxState`; the state exposes plain getters and closes every Rx in `onClose()`; the controller is `GetxController<_XState>` with `@override final state = _XState();` and is the only writer; screens are scoped with `GetInWidget(dependencies: [GetIn<T>(() => T())], child: ...)`; views use `Get.find<T>()` plus `Obx`, `Obl` or `GetBuilder`.
+Core rules: every reactive variable is a private field of a private `_XState extends GetxState`; the state exposes plain getters and closes every Rx in `onClose()`; the controller is `GetxController<_XState>` with `@override final state = _XState();` and is the only writer; screens are scoped with `GetInWidget(dependencies: [GetIn<T>(() => T())], child: ...)`; views use `Get.find<T>()` plus `Obx`, `Obl` or `GetBuilder`. State classes are generated from `@getxState` schemas (rxget_generator), not hand-written. Workers (`ever`, `everAll`, `once`) run synchronously; debounce = `ever` + a `Timer` cancelled in `onClose()`.
 
 ## Start here
 - [Guide for AI Agents](/docs/agents): hard rules, file templates, forbidden GetX APIs, verification steps

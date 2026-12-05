@@ -51,8 +51,8 @@ export default function TestingPage() {
               c="Getters return the right values; onClose() closes every Rx."
             />
             <Row
-              a="Workers (ever, debounce…)"
-              b="Unit — test() / fakeAsync"
+              a="Workers (ever, once, everAll)"
+              b="Unit — test(), fakeAsync for timers"
               c="Side effects fire on the right changes, and stop after dispose()."
             />
             <Row
@@ -78,7 +78,7 @@ export default function TestingPage() {
       <CodeBlock language="yaml" title="pubspec.yaml">{`dev_dependencies:
   flutter_test:
     sdk: flutter
-  # optional — controlling time for debounce / interval
+  # optional — controlling time for code that uses Timer
   fake_async: ^1.3.1`}</CodeBlock>
 
       <CodeBlock title="test/counter_controller_test.dart">{`import 'package:flutter_test/flutter_test.dart';
@@ -113,7 +113,9 @@ void main() {
 
       <h2>The controller under test</h2>
       <p>The examples on this page all use this controller:</p>
-      <CodeBlock title="lib/counter/counter_controller.dart">{`import 'package:rxget/rxget.dart';
+      <CodeBlock title="lib/counter/counter_controller.dart">{`import 'dart:async';
+
+import 'package:rxget/rxget.dart';
 
 abstract interface class CounterRepository {
   Future<int> load();
@@ -143,6 +145,7 @@ class CounterController extends GetxController<_CounterState> {
 
   final CounterRepository _repo;
   late final Worker _autosave;
+  Timer? _saveTimer;
 
   @override
   final state = _CounterState();
@@ -150,16 +153,20 @@ class CounterController extends GetxController<_CounterState> {
   @override
   void onInit() {
     super.onInit();
-    _autosave = debounce<int>(
-      state._count,
-      _repo.save,
-      time: const Duration(milliseconds: 500),
-    );
+    // Debounced autosave: ever + a Timer the controller owns
+    _autosave = ever<int>(state._count, (count) {
+      _saveTimer?.cancel();
+      _saveTimer = Timer(
+        const Duration(milliseconds: 500),
+        () => _repo.save(count),
+      );
+    });
   }
 
   @override
   void onClose() {
     _autosave.dispose();
+    _saveTimer?.cancel();          // nothing fires after close
     super.onClose();               // closes the state
   }
 
@@ -376,30 +383,30 @@ test('setting the same value does not notify', () async {
 
       <h2>Workers</h2>
       <p>
-        Workers subscribe to the variable&apos;s stream, so a callback runs on
-        a later microtask, not inside the assignment. Yield once before
-        asserting:
+        <code>ever</code>, <code>everAll</code> and <code>once</code> run their
+        callback synchronously, inside the write, so assert straight after it.
+        (A worker given <code>onError</code>/<code>onDone</code> uses the
+        stream and is asynchronous, like <code>listen</code>.)
       </p>
-      <CodeBlock>{`test('ever fires on each change', () async {
+      <CodeBlock>{`test('ever fires on each change', () {
   final count = 0.obs;
   final seen = <int>[];
   final w = ever<int>(count, seen.add);
 
   count.value = 1;
-  expect(seen, isEmpty);                       // not yet
-  await Future<void>.delayed(Duration.zero);
-  expect(seen, [1]);
+  expect(seen, [1]);                           // already delivered
 
   w.dispose();
   count.value = 2;
-  await Future<void>.delayed(Duration.zero);
   expect(seen, [1]);                           // disposed — no more calls
   count.close();
 });`}</CodeBlock>
 
-      <h3>debounce and interval — control time</h3>
+      <h3>Timers — control time</h3>
       <p>
-        Waiting on a real clock makes tests slow and flaky. Use{" "}
+        Debounced or throttled logic is built on <code>ever</code> and a{" "}
+        <code>Timer</code> (see <a href="/docs/workers">Workers</a>). Waiting
+        on a real clock makes tests slow and flaky. Use{" "}
         <code>fakeAsync</code> and step time forward:
       </p>
       <CodeBlock>{`import 'package:fake_async/fake_async.dart';
@@ -418,7 +425,10 @@ test('autosave is debounced', () {
     async.elapse(const Duration(milliseconds: 1));
     expect(repo.saved, [3]);                   // only the last value
 
-    Get.delete<CounterController>();
+    c.increment();
+    Get.delete<CounterController>();           // onClose cancels the pending timer
+    async.elapse(const Duration(seconds: 1));
+    expect(repo.saved, [3]);                   // nothing fired after close
   });
 });`}</CodeBlock>
       <p>
@@ -442,31 +452,28 @@ test('autosave is debounced', () {
 
   expect(find.text('count: 1'), findsOneWidget);
 
-  await tester.pump(const Duration(milliseconds: 500)); // let the autosave timer finish — see below
+  Get.delete<CounterController>();             // cancels the autosave timer — see below
 });`}</CodeBlock>
 
       <Callout variant="danger" title="Pending timers fail widget tests — tearDown is too late">
         <p>
-          <code>increment()</code> starts the 500&nbsp;ms autosave{" "}
-          <code>debounce</code>. <code>testWidgets</code> checks for pending
-          timers when the test body returns, <em>before</em>{" "}
-          <code>tearDown</code> runs. Disposing a <code>debounce</code> or{" "}
-          <code>interval</code> worker cancels its subscription but not a timer
-          already counting down (a known issue), so even{" "}
-          <code>Get.delete</code> leaves it pending. The test then fails with
-          &ldquo;A Timer is still pending&rdquo;. Pump past the delay before
-          the test ends.
+          <code>increment()</code> starts the 500&nbsp;ms autosave timer.{" "}
+          <code>testWidgets</code> checks for pending timers when the test body
+          returns, <em>before</em> <code>tearDown</code> runs, so a timer that
+          teardown would cancel still fails the test with &ldquo;A Timer is
+          still pending&rdquo;. Delete the controller (its{" "}
+          <code>onClose()</code> cancels the timer) or unmount its scope inside
+          the test, or pump past the delay.
         </p>
       </Callout>
 
       <Callout variant="warning" title="Always pump after a change">
         <p>
-          <code>Obx</code> batches changes into one rebuild on a microtask.
-          Asserting immediately after a write sees the old frame. One{" "}
-          <code>await tester.pump()</code> is usually enough. When the rebuild
-          adds or removes a subtree, for example an <code>Obx</code> that
-          swaps a <code>GetInWidget</code> out, the removal can land a frame
-          later. Pump twice before asserting what was disposed.
+          A write marks <code>Obx</code> and <code>GetBuilder</code> dirty
+          immediately, like <code>setState</code>. The new frame is only built
+          when the test pumps, so asserting straight after a write sees the old
+          one. One <code>await tester.pump()</code> is enough, including when
+          the rebuild removes a subtree such as a <code>GetInWidget</code>.
         </p>
       </Callout>
 
@@ -556,7 +563,7 @@ test('autosave is debounced', () {
   ));
 
   await c.load();
-  await tester.pump();                          // effect runs on a microtask
+  await tester.pump();                          // the effect runs on the next pump
   await tester.pump(const Duration(milliseconds: 750)); // snackbar animation
 
   expect(find.textContaining('offline'), findsOneWidget);
@@ -640,8 +647,8 @@ test('autosave is debounced', () {
             />
             <Row
               a="Worker callback never ran"
-              b="Stream delivery is asynchronous."
-              c="await Future<void>.delayed(Duration.zero), or elapse fake time."
+              b="The worker was disposed, its condition was false, the value was equal, or it uses onError/onDone (async)."
+              c="Check the condition; use trigger() for equal values; await Future<void>.delayed(Duration.zero) for stream-based workers."
             />
             <Row
               a="onReady never called"
@@ -665,8 +672,8 @@ test('autosave is debounced', () {
             />
             <Row
               a="A pending timer was still active"
-              b="A debounce/interval timer was still running. Disposing the worker does not cancel it, and tearDown runs after this check."
-              c="await tester.pump(<the delay>) before the test ends."
+              b="A Timer your code started (e.g. a debounce) was still running. tearDown runs after this check."
+              c="Get.delete the controller (onClose cancels it) inside the test, or pump past the delay."
             />
           </tbody>
         </table>
@@ -687,7 +694,10 @@ test('autosave is debounced', () {
           <code>tearDown(Get.reset)</code> is in every test file that touches
           the container.
         </li>
-        <li>Widget tests pump past every debounce/interval delay they start.</li>
+        <li>
+          Controllers cancel their own timers in <code>onClose()</code>, and
+          widget tests delete or unmount them before the test body ends.
+        </li>
       </ul>
 
       <PageNav

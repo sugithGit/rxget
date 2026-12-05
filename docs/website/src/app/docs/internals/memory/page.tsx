@@ -147,15 +147,16 @@ Obx(() => Text(currentItem.title))
 
       <h2>Rebuilds after unmount</h2>
       <p>
-        A write schedules a rebuild on a microtask. If the widget is removed
-        before the microtask runs, calling <code>markNeedsBuild</code> on the
-        defunct element asserts — so the callback re-checks.
+        A write first checks <code>mounted</code>, so an element that has left
+        the tree is never marked dirty. When a write lands during a build, the
+        rebuild is deferred to a microtask. By the time it runs, the widget
+        may be gone, so the deferred callback checks again. Calling{" "}
+        <code>markNeedsBuild</code> on a defunct element would assert.
       </p>
 
       <CodeBlock>{`scheduleMicrotask(() {
-  _rebuildScheduled = false;
-  if (_scope == null || _scope!.isClosed || !mounted) return;
-  markNeedsBuild();
+  _rebuildDeferred = false;
+  if (mounted && (stillWanted?.call() ?? true)) markNeedsBuild();
 });`}</CodeBlock>
 
       <h2>What you still have to release</h2>

@@ -1,53 +1,59 @@
 # Workers
 
 Workers run a callback when a reactive value changes. They are how a
-controller reacts to its own state — persisting a value, debouncing a search,
-running something once.
+controller reacts to its own state — persisting a value, refetching, running
+something once.
 
 ```dart
 Worker ever<T>(GetListenable<T> rx, callback, {condition, onError, onDone, cancelOnError});
-Worker once<T>(GetListenable<T> rx, callback, {condition, ...});
-Worker debounce<T>(GetListenable<T> rx, callback, {Duration? time, ...}); // default 800 ms
-Worker interval<T>(GetListenable<T> rx, callback, {Duration time = 1 s, condition, ...});
-Worker everAll(List<RxInterface> rxs, callback, {condition, ...});
+Worker once<T>(GetListenable<T> rx, callback, {condition, onError, onDone, cancelOnError});
+Worker everAll(List<RxInterface> rxs, callback, {condition, onError, onDone, cancelOnError});
 ```
 
-| Worker      | Calls back                                                         |
-| ----------- | ------------------------------------------------------------------ |
-| `ever`      | on every change (while `condition` holds)                          |
-| `once`      | on the first change where `condition` holds, then cancels itself   |
-| `debounce`  | with the **last** value, once changes stop for `time`              |
-| `interval`  | with the **first** value of a burst, `time` after it; ignores changes during the wait |
-| `everAll`   | on every change of any listed value                                |
+| Worker      | Calls back                                                       |
+| ----------- | ---------------------------------------------------------------- |
+| `ever`      | on every change (while `condition` holds)                        |
+| `once`      | on the first change where `condition` holds, then cancels itself |
+| `everAll`   | on every change of any listed value                              |
 
 `condition` may be a `bool` or a `bool Function()`; it is evaluated on each
 change.
+
+> `debounce`, `interval` and `Debouncer` were removed. Build them from `ever`
+> and a `Timer` — see [Debounce and throttle](#debounce-and-throttle).
+
+- [Where to create and dispose them](#where-to-create-and-dispose-them)
+- [Timing](#timing)
+- [Debounce and throttle](#debounce-and-throttle)
+- [Workers vs Obl](#workers-vs-obl)
+
+---
 
 ## Where to create and dispose them
 
 Create workers in `onInit`, dispose them in `onClose`:
 
 ```dart
-class _SearchState extends GetxState {
-  final _query = ''.obs;
-  final _results = <String>[].obs;
+class _CartState extends GetxState {
+  final _items = <Item>[].obs;
+  final _coupon = Rxn<String>();
 
-  String get query => _query.value;
-  List<String> get results => _results;
+  List<Item> get items => _items;
+  String? get coupon => _coupon.value;
 
   @override
   void onClose() {
-    _query.close();
-    _results.close();
+    _items.close();
+    _coupon.close();
   }
 }
 
-class SearchController extends GetxController<_SearchState> {
-  SearchController(this._api);
-  final SearchApi _api;
+class CartController extends GetxController<_CartState> {
+  CartController(this._storage);
+  final CartStorage _storage;
 
   @override
-  final state = _SearchState();
+  final state = _CartState();
 
   late final Workers _workers;
 
@@ -55,19 +61,10 @@ class SearchController extends GetxController<_SearchState> {
   void onInit() {
     super.onInit();
     _workers = Workers([
-      debounce<String>(state._query, _search,
-          time: const Duration(milliseconds: 300)),
-      ever<String>(state._query, (q) => debugPrint('query: $q'),
-          condition: () => state.query.length > 2),
+      ever<List<Item>>(state._items, _storage.save),
+      once<String?>(state._coupon, (_) => debugPrint('first coupon applied'),
+          condition: () => state.coupon != null),
     ]);
-  }
-
-  void onQueryChanged(String q) => state._query.value = q;
-
-  Future<void> _search(String q) async {
-    if (isClosed) return; // see "Known issue: pending timers"
-    final r = await _api.search(q);
-    if (!isClosed) state._results.assignAll(r);
   }
 
   @override
@@ -80,31 +77,103 @@ class SearchController extends GetxController<_SearchState> {
 
 `Worker.dispose()` (or calling the worker: `worker()`) cancels it; `disposed`
 tells you whether it already was. `Workers([...]).dispose()` disposes a group.
-
-Closing the observed value also ends its stream, but dispose workers
-explicitly anyway, so they stop listening as early as possible. Disposing a
-worker does not stop other subscribers: a later `listen` or `ever` on the same
-value keeps receiving events.
-
-## Known issue: pending timers
-
-Disposing a `debounce` or `interval` worker cancels its subscription but **not
-a timer that is already running**. If a change arrived less than `time` before
-`dispose()` (or before the controller's `onClose()`), the callback still fires
-once, after disposal.
-
-- In production, start the callback with `if (isClosed) return;` (as above),
-  so it does nothing on a closed controller.
-- In widget tests, `pump` past the delay before the test ends; otherwise Flutter
-  fails the test with *"A Timer is still pending"*, even after `Get.delete`.
-  See [testing.md](testing.md#debounce-and-interval-with-fake-time).
+Disposing one worker does not affect other subscribers: a later `listen` or
+`ever` on the same value keeps receiving events.
 
 ## Timing
 
-Workers listen to the value's broadcast **stream**, so callbacks run
-asynchronously — after the write, in a later microtask (or after the timer for
-`debounce`/`interval`). Code right after `rx.value = x` does not yet see the
-callback's effects. In tests, see [testing.md](testing.md#workers).
+`ever`, `everAll` and `once` run their callback **synchronously, inside the
+write**: by the time `rx.value = x` returns, the callback has run.
+
+```dart
+final count = 0.obs;
+final seen = <int>[];
+ever<int>(count, seen.add);
+
+count.value = 1;
+print(seen); // [1]
+```
+
+- Writing an equal value does not notify, so the callback does not run.
+- `rx.refresh()`, `rx.trigger(v)` and `rx.update(fn)` always notify, and fire
+  workers synchronously too.
+- Passing `onError` or `onDone` switches the worker to the value's **stream**,
+  which delivers asynchronously (in a later microtask), as `rx.listen(...)` and
+  `rx.stream` always do.
+
+Because callbacks run inside the write, keep them cheap and avoid writing back
+to the value they observe.
+
+## Debounce and throttle
+
+Combine `ever` with a `Timer` that the controller owns and cancels in
+`onClose()`. Nothing is left running after the controller is deleted.
+
+**Debounce** — act on the last value once changes stop for 300 ms:
+
+```dart
+class SearchController extends GetxController<_SearchState> {
+  SearchController(this._api);
+  final SearchApi _api;
+
+  @override
+  final state = _SearchState();
+
+  late final Worker _worker;
+  Timer? _debounce;
+
+  @override
+  void onInit() {
+    super.onInit();
+    _worker = ever<String>(state._query, (q) {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 300), () => _search(q));
+    });
+  }
+
+  void onQueryChanged(String q) => state._query.value = q;
+
+  Future<void> _search(String q) async {
+    final results = await _api.search(q);
+    if (!isClosed) state._results.assignAll(results);
+  }
+
+  @override
+  void onClose() {
+    _worker.dispose();
+    _debounce?.cancel();
+    super.onClose();
+  }
+}
+```
+
+**Throttle / interval** — act at most once per second, ignoring changes while
+the timer runs:
+
+```dart
+late final Worker _worker;
+Timer? _throttle;
+
+@override
+void onInit() {
+  super.onInit();
+  _worker = ever<int>(state._position, (p) {
+    if (_throttle?.isActive ?? false) return;   // ignore changes during the wait
+    _throttle = Timer(const Duration(seconds: 1), () => _report(state.position));
+  });
+}
+
+@override
+void onClose() {
+  _worker.dispose();
+  _throttle?.cancel();
+  super.onClose();
+}
+```
+
+Testing these: advance fake time with `tester.pump(duration)` in a widget test
+or `async.elapse(duration)` with `fake_async` — see
+[testing.md](testing.md#timers-debounce-and-throttle).
 
 ## Workers vs Obl
 
@@ -112,17 +181,6 @@ callback's effects. In tests, see [testing.md](testing.md#workers).
 | ------------------------------------- | --- |
 | Only the controller (persist, fetch)  | a worker |
 | The widget tree (`context`, navigator, `ScaffoldMessenger`) | `Obl` |
-
-## Debouncer
-
-The utility behind `debounce` is public:
-
-```dart
-final d = Debouncer(delay: const Duration(milliseconds: 500));
-d(() => save());   // restarts the timer
-d.isRunning;
-d.cancel();
-```
 
 ---
 

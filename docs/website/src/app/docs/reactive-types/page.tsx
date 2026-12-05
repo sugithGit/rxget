@@ -306,9 +306,10 @@ _count.subject;     // the underlying StreamController`}</CodeBlock>
       <Callout variant="warning" title="The stream is created lazily">
         <p>
           Touching <code>.stream</code>, <code>.subject</code>,{" "}
-          <code>listen()</code> or a worker allocates a{" "}
-          <code>StreamController</code> for that variable. An <code>Rx</code>{" "}
-          only ever read by <code>Obx</code> never allocates one.
+          <code>listen()</code>, or a worker given <code>onError</code>/
+          <code>onDone</code>, allocates a <code>StreamController</code> for
+          that variable. An <code>Rx</code> only read by <code>Obx</code> and
+          plain workers never allocates one.
         </p>
       </Callout>
 

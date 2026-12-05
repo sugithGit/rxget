@@ -167,8 +167,11 @@ export default function PerformancePage() {
         is why <code>Obx</code> beats <code>StreamBuilder</code> for UI state,
         and it is why an <code>Rx</code> only allocates a{" "}
         <code>StreamController</code> if something actually asks for{" "}
-        <code>.stream</code> or attaches a worker. Observed only by{" "}
-        <code>Obx</code>, no stream exists at all.
+        <code>.stream</code> or <code>listen</code>. Workers (
+        <code>ever</code>, <code>everAll</code>, <code>once</code>) attach a
+        plain listener too, unless given <code>onError</code>/
+        <code>onDone</code>. Observed only by <code>Obx</code> and workers, no
+        stream exists at all.
       </p>
 
       <h2>What actually costs you frames</h2>
@@ -204,7 +207,7 @@ Scaffold(
 
       <h3>3. Batch writes</h3>
 
-      <CodeBlock>{`// Three writes, one rebuild — rxget coalesces on a microtask
+      <CodeBlock>{`// Three writes, one rebuild — the Obx is marked dirty once, built once next frame
 c.state.._a.value = 1
        .._b.value = 2
        .._c.value = 3;`}</CodeBlock>

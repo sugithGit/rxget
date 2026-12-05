@@ -123,10 +123,11 @@ for (var i = 0; i < 100; i++) {
 }`}</CodeBlock>
 
       <p>
-        The rebuild is scheduled on a microtask, so it runs after the current
-        synchronous work finishes and before the next frame. Writing to three
-        different variables an <code>Obx</code> watches also produces one
-        rebuild, not three.
+        A write marks the <code>Obx</code> dirty immediately, like{" "}
+        <code>setState</code>, and the rebuild happens once on the next frame.
+        Writing to three different variables an <code>Obx</code> watches also
+        produces one rebuild, not three. A write made while another widget is
+        building is deferred to the end of that build instead of throwing.
       </p>
 
       <h2>Needing the BuildContext</h2>

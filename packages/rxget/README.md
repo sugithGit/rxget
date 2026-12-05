@@ -278,23 +278,34 @@ An `Obx`/`Obl` that reads nothing reactive throws `ObxError`. More:
 ## Workers
 
 ```dart
+late final Workers _workers;
+Timer? _debounce; // import 'dart:async'
+
 @override
 void onInit() {
   super.onInit();
   _workers = Workers([
     ever<int>(state._count, (v) => debugPrint('count: $v')),
     once<int>(state._count, (_) => debugPrint('first change')),
-    debounce<String>(state._query, search, time: const Duration(milliseconds: 300)),
-    interval<String>(state._query, track, time: const Duration(seconds: 1)),
+    // Debounce: ever + a Timer the controller owns.
+    ever<String>(state._query, (q) {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 300), () => search(q));
+    }),
   ]);
 }
 
 @override
 void onClose() {
   _workers.dispose();
+  _debounce?.cancel();
   super.onClose();
 }
 ```
+
+`ever`, `once` and `everAll` run their callback synchronously, right after the
+write. There are no `debounce`/`interval` workers — build them from `ever` and a
+`Timer` that `onClose()` cancels.
 
 More: [workers.md](documentation/en_US/workers.md).
 
@@ -313,8 +324,9 @@ GetInWidget(
 )
 ```
 
-`GetIn` is lazy by default and only deletes what it registered, so nested or
-repeated scopes never delete each other's instances. `GetInWidget` registers
+`GetIn` is lazy by default. Scopes asking for the same type and tag share one
+instance, deleted when the **last** of them unmounts (in any order); instances
+registered with `Get.put`/`Get.lazyPut` are never deleted by a scope. `GetInWidget` registers
 once at mount and disposes in reverse order at unmount; to swap its
 dependencies, give it a new `Key`.
 
@@ -371,8 +383,9 @@ void main() {
 ```
 
 Key facts: tests read `state` getters and drive changes through controller
-methods; register fakes under the abstract type; workers deliver
-asynchronously; `onReady()` needs a frame. Full guide:
+methods; register fakes under the abstract type; workers run synchronously;
+one `await tester.pump()` shows `Obx`/`GetBuilder` changes; `onReady()` needs a
+frame. Full guide:
 [testing.md](documentation/en_US/testing.md).
 
 ## Code generation and lints
@@ -435,7 +448,7 @@ Templates, decision tables and a mistake catalogue:
 | [Philosophy](documentation/en_US/philosophy.md) | Why rxget is shaped the way it is |
 | [State management](documentation/en_US/state_management.md) | GetxState, controllers, reactive types, update() |
 | [Widgets](documentation/en_US/widgets.md) | Obx, Obl, GetBuilder, GetInWidget |
-| [Workers](documentation/en_US/workers.md) | ever, once, debounce, interval |
+| [Workers](documentation/en_US/workers.md) | ever, once, everAll; debounce/throttle with a Timer |
 | [Dependency management](documentation/en_US/dependency_management.md) | GetIn scoping and the container API |
 | [Lifecycle](documentation/en_US/lifecycle.md) | onInit, onReady, onClose |
 | [Testing](documentation/en_US/testing.md) | Unit, widget, workers, fakes, isolation |
