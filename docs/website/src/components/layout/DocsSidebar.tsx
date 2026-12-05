@@ -74,9 +74,11 @@ export const docsConfig: SidebarSection[] = [
   {
     title: "Comparisons",
     items: [
+      { title: "Benchmarks", href: "/docs/benchmarks" },
       { title: "vs GetX", href: "/docs/compare/getx" },
       { title: "vs Bloc", href: "/docs/compare/bloc" },
       { title: "vs Riverpod", href: "/docs/compare/riverpod" },
+      { title: "vs MobX", href: "/docs/compare/mobx" },
     ],
   },
   {

@@ -1,0 +1,9 @@
+# Develop and test hooks_rxget against the rxget package in this repository
+# instead of the version published on pub.dev, so a change to rxget is
+# verified here before it is released.
+#
+# Only used inside this repository: dependency overrides are ignored for
+# packages that depend on hooks_rxget.
+dependency_overrides:
+  rxget:
+    path: ../rxget

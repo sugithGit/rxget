@@ -1,6 +1,7 @@
 import { CodeBlock } from "@/components/docs/CodeBlock";
 import { Callout } from "@/components/docs/Callout";
 import { PageNav } from "@/components/docs/PageNav";
+import { MetricsVs } from "@/components/docs/Metrics";
 
 export const metadata = {
   title: "rxget vs GetX — rxget",
@@ -130,6 +131,37 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
         <a href="/docs/internals/memory">Memory Management</a>.
       </p>
 
+      <h2>Measured</h2>
+      <p>
+        Both libraries measured in the same release-mode app, with the same
+        scenarios (see <a href="/docs/benchmarks">Benchmarks</a>):
+      </p>
+      <MetricsVs other="GetX" />
+      <ul>
+        <li>
+          <strong><code>Get.find</code> is about 31× faster</strong> (20 vs
+          622&nbsp;ns). GetX builds a string from the type name on every
+          lookup; rxget hashes a <code>(Type, tag)</code> record once.
+        </li>
+        <li>
+          <strong>Disposing state is 3× faster</strong>, because closing an{" "}
+          <code>Rx</code> removes plain listeners instead of tearing down
+          stream machinery.
+        </li>
+        <li>
+          <strong>No stale rebuilds.</strong> A GetX <code>Obx</code> that
+          once read a variable rebuilds on its every change for life: 99 wasted
+          rebuilds out of 99 in the benchmark. rxget does 0.
+        </li>
+        <li>
+          <strong>Where GetX is ahead:</strong> a bare notification costs
+          10&nbsp;ns in GetX against 18&nbsp;ns in rxget, and a variable with
+          a listener takes 626 bytes against 818. rxget pays for its
+          close-safety checks and its per-build dependency tracking. Neither
+          gap is visible in a frame.
+        </li>
+      </ul>
+
       <h2>When GetX is the better choice</h2>
       <ul>
         <li>
@@ -193,7 +225,7 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
       </Callout>
 
       <PageNav
-        prev={{ title: "Performance Metrics", href: "/docs/performance" }}
+        prev={{ title: "Benchmarks", href: "/docs/benchmarks" }}
         next={{ title: "vs Bloc", href: "/docs/compare/bloc" }}
       />
     </>

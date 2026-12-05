@@ -1,6 +1,7 @@
 import { CodeBlock } from "@/components/docs/CodeBlock";
 import { Callout } from "@/components/docs/Callout";
 import { PageNav } from "@/components/docs/PageNav";
+import { MetricsVs } from "@/components/docs/Metrics";
 
 export const metadata = {
   title: "rxget vs Bloc — rxget",
@@ -139,6 +140,34 @@ controller.increment();`}</CodeBlock>
           </tbody>
         </table>
       </div>
+
+      <h2>Measured</h2>
+      <p>
+        Same release-mode app, same scenarios (see{" "}
+        <a href="/docs/benchmarks">Benchmarks</a>):
+      </p>
+      <MetricsVs other="Bloc" />
+      <ul>
+        <li>
+          <strong>Notifications are 3× faster</strong> in rxget: a write calls
+          the listener directly, while a Cubit&apos;s <code>emit</code> goes
+          through a broadcast stream and arrives a microtask later.
+        </li>
+        <li>
+          <strong>Disposal is 6× faster</strong>, because closing a Cubit
+          closes an asynchronous <code>StreamController</code>.
+        </li>
+        <li>
+          <strong>Bloc is leaner per object</strong>: 306 bytes and 1.6×
+          faster to create. A Cubit holding an <code>int</code> is a very small
+          thing. If you hold tens of thousands of separate state objects, that
+          counts.
+        </li>
+        <li>
+          Frame build times are within noise of each other, and both rebuild
+          exactly the widgets that depend on a change.
+        </li>
+      </ul>
 
       <h2>Where Bloc is genuinely better</h2>
 

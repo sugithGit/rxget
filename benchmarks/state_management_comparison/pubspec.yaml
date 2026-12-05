@@ -1,0 +1,21 @@
+name: state_management_comparison
+description: Release-mode benchmarks comparing rxget with GetX, Bloc, Riverpod and MobX.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ">=3.9.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  rxget:
+    path: ../../packages/rxget
+  get: 4.7.3
+  bloc: 9.2.2
+  flutter_bloc: 9.1.2
+  riverpod: 3.5.0
+  flutter_riverpod: 3.5.0
+  mobx: 2.7.0
+  flutter_mobx: 2.4.0
+  vm_service: ^15.4.0

@@ -1,0 +1,150 @@
+{
+  "date": "2026-12-05",
+  "machine": "Apple M4 (10 cores), macOS 27.0.1",
+  "flutter": "3.47.5",
+  "dart": "3.13.4",
+  "mode": "release (timings), profile + forced GC (heap)",
+  "versions": {
+    "rxget": "1.0.0 (master a59fe69c+)",
+    "get": "4.7.3",
+    "bloc": "9.2.2",
+    "flutter_bloc": "9.1.2",
+    "riverpod": "3.5.0",
+    "flutter_riverpod": "3.5.0",
+    "mobx": "2.7.0",
+    "flutter_mobx": "2.4.0"
+  },
+  "config": {
+    "rounds": 7,
+    "notifyWrites": 1000000,
+    "createCount": 100000,
+    "diLookups": 1000000,
+    "widgetCount": 1000,
+    "widgetUpdates": 60,
+    "os": "Version 27.0.1 (Build 26A434)",
+    "cpus": 10,
+    "dart": "3.13.4 (stable) (Tue Sep 15 01:01:15 2026 -0700) on \"macos_arm64\""
+  },
+  "note": "Each value is the median of 3 process runs; each run reports the median of 7 interleaved rounds (timings) or 60 frames (widgets).",
+  "notifyMs": {
+    "rxget": 18.34,
+    "GetX": 9.98,
+    "Bloc": 54.58,
+    "Riverpod": 248.99,
+    "MobX": 579.25
+  },
+  "createMs": {
+    "rxget": 37.76,
+    "GetX": 39.91,
+    "Bloc": 23.04,
+    "Riverpod": 163.83,
+    "MobX": 115.9
+  },
+  "disposeMs": {
+    "rxget": 15.24,
+    "GetX": 46.41,
+    "Bloc": 92.33,
+    "Riverpod": 96.97,
+    "MobX": 6.09
+  },
+  "diLookupMs": {
+    "rxget": 20.15,
+    "GetX": 621.75,
+    "Riverpod": 115.0
+  },
+  "widgetsShared": {
+    "rxget": {
+      "buildMsMedian": 8.68,
+      "buildMsP90": 10.14,
+      "widgetsRebuiltPerUpdate": 1000.0
+    },
+    "GetX": {
+      "buildMsMedian": 8.45,
+      "buildMsP90": 9.64,
+      "widgetsRebuiltPerUpdate": 1000.0
+    },
+    "Bloc": {
+      "buildMsMedian": 8.38,
+      "buildMsP90": 9.55,
+      "widgetsRebuiltPerUpdate": 1000.0
+    },
+    "Riverpod": {
+      "buildMsMedian": 8.35,
+      "buildMsP90": 9.43,
+      "widgetsRebuiltPerUpdate": 1000.0
+    },
+    "MobX": {
+      "buildMsMedian": 8.27,
+      "buildMsP90": 9.06,
+      "widgetsRebuiltPerUpdate": 1000.0
+    }
+  },
+  "widgetsOneOfMany": {
+    "rxget": {
+      "buildMsMedian": 1.47,
+      "buildMsP90": 3.04,
+      "widgetsRebuiltPerUpdate": 1.0
+    },
+    "GetX": {
+      "buildMsMedian": 1.35,
+      "buildMsP90": 3.49,
+      "widgetsRebuiltPerUpdate": 1.0
+    },
+    "Bloc": {
+      "buildMsMedian": 1.95,
+      "buildMsP90": 3.89,
+      "widgetsRebuiltPerUpdate": 1.0
+    },
+    "Riverpod": {
+      "buildMsMedian": 2.52,
+      "buildMsP90": 3.68,
+      "widgetsRebuiltPerUpdate": 1.0
+    },
+    "MobX": {
+      "buildMsMedian": 2.48,
+      "buildMsP90": 4.0,
+      "widgetsRebuiltPerUpdate": 1.0
+    }
+  },
+  "staleRebuilds": {
+    "rxget": {
+      "rebuildsFromUnreadSources": 0,
+      "unreadSourcesWritten": 99,
+      "rebuildsFromCurrentSource": 1
+    },
+    "GetX": {
+      "rebuildsFromUnreadSources": 99,
+      "unreadSourcesWritten": 99,
+      "rebuildsFromCurrentSource": 1
+    },
+    "Bloc": {
+      "rebuildsFromUnreadSources": 0,
+      "unreadSourcesWritten": 99,
+      "rebuildsFromCurrentSource": 1
+    },
+    "Riverpod": {
+      "rebuildsFromUnreadSources": 0,
+      "unreadSourcesWritten": 99,
+      "rebuildsFromCurrentSource": 1
+    },
+    "MobX": {
+      "rebuildsFromUnreadSources": 0,
+      "unreadSourcesWritten": 99,
+      "rebuildsFromCurrentSource": 1
+    }
+  },
+  "heapBytesPerState": {
+    "rxget": 818,
+    "GetX": 626,
+    "Bloc": 306,
+    "Riverpod": 1439,
+    "MobX": 1138
+  },
+  "packagesBeyondFlutterSdk": {
+    "rxget": 0,
+    "GetX": 1,
+    "Bloc": 3,
+    "Riverpod": 25,
+    "MobX": 2
+  }
+}

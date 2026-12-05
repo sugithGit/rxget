@@ -604,7 +604,7 @@ Get.spawn<RowController>(() => RowController());`}</CodeBlock>
       </ul>
 
       <PageNav
-        prev={{ title: "vs Riverpod", href: "/docs/compare/riverpod" }}
+        prev={{ title: "vs MobX", href: "/docs/compare/mobx" }}
         next={{ title: "Breaking Changes", href: "/docs/breaking-changes" }}
       />
     </>

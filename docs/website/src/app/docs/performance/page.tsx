@@ -258,7 +258,7 @@ flutter test test/benchmarks/benckmark_test.dart`}</CodeBlock>
 
       <PageNav
         prev={{ title: "Memory Management", href: "/docs/internals/memory" }}
-        next={{ title: "vs GetX", href: "/docs/compare/getx" }}
+        next={{ title: "Benchmarks", href: "/docs/benchmarks" }}
       />
     </>
   );

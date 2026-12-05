@@ -1,6 +1,7 @@
 import { CodeBlock } from "@/components/docs/CodeBlock";
 import { Callout } from "@/components/docs/Callout";
 import { PageNav } from "@/components/docs/PageNav";
+import { MetricsVs } from "@/components/docs/Metrics";
 
 export const metadata = {
   title: "rxget vs Riverpod — rxget",
@@ -126,6 +127,40 @@ controller.increment();`}</CodeBlock>
           </tbody>
         </table>
       </div>
+
+      <h2>Measured</h2>
+      <p>
+        Same release-mode app, same scenarios (see{" "}
+        <a href="/docs/benchmarks">Benchmarks</a>):
+      </p>
+      <MetricsVs other="Riverpod" />
+      <ul>
+        <li>
+          <strong>Notifications are about 14× faster</strong> (18 vs
+          249&nbsp;ns per write), and creating state is 4× faster. Each
+          Riverpod update runs through the provider graph: elements,
+          dependency checks and listener bookkeeping.
+        </li>
+        <li>
+          <strong>Lookups are 5.7× faster</strong>: <code>Get.find</code>{" "}
+          against <code>container.read</code>.
+        </li>
+        <li>
+          <strong>Memory is 1.8× lower</strong> per state object (818 vs 1,439
+          bytes), and disposal is 6× faster.
+        </li>
+        <li>
+          <strong>Dependencies:</strong> rxget adds none.{" "}
+          <code>flutter_riverpod</code> 3.5 brings 25 packages into an app,
+          mostly because it depends on <code>flutter_test</code>.
+        </li>
+        <li>
+          Riverpod buys that cost with things rxget doesn&apos;t do:
+          compile-time-safe providers, scoped overrides for tests, automatic
+          disposal when nothing watches a provider, and async providers. The
+          sections below weigh those.
+        </li>
+      </ul>
 
       <h2>Where Riverpod is genuinely better</h2>
 
@@ -262,7 +297,7 @@ Obx(() => Text(controller.state.name));`}</CodeBlock>
 
       <PageNav
         prev={{ title: "vs Bloc", href: "/docs/compare/bloc" }}
-        next={{ title: "Migrating from GetX", href: "/docs/migration" }}
+        next={{ title: "vs MobX", href: "/docs/compare/mobx" }}
       />
     </>
   );
