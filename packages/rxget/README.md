@@ -304,8 +304,8 @@ void onClose() {
 }
 ```
 
-`ever`, `once` and `everAll` run their callback synchronously, right after the
-write. There are no `debounce`/`interval` workers — build them from `ever` and a
+`ever`, `once` and `everAll` run their callback in a microtask after the write
+(every write is delivered, in order). There are no `debounce`/`interval` workers — build them from `ever` and a
 `Timer` that `onClose()` cancels.
 
 More: [workers.md](documentation/en_US/workers.md).
@@ -384,7 +384,8 @@ void main() {
 ```
 
 Key facts: tests read `state` getters and drive changes through controller
-methods; register fakes under the abstract type; workers run synchronously;
+methods; register fakes under the abstract type; workers run in a microtask
+after the write (yield before asserting);
 one `await tester.pump()` shows `Obx`/`GetBuilder` changes; `onReady()` needs a
 frame. Full guide:
 [testing.md](documentation/en_US/testing.md).
@@ -414,34 +415,39 @@ See [rxget_generator](https://pub.dev/packages/rxget_generator) and
 ## Performance
 
 Measured in one release-mode Flutter app running the same scenarios on every
-library (Apple M4, Flutter 3.47.5; get 4.7.3, flutter_bloc 9.1.2,
+library (Apple M4, Flutter 3.47.5, 2026-12-06; get 4.7.3, flutter_bloc 9.1.2,
 flutter_riverpod 3.5.0, mobx 2.7.0 + flutter_mobx 2.4.0; median of 3×7 runs).
 
 | Metric (lower is better) | rxget | GetX | Bloc | Riverpod | MobX |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Notify, 1M writes (ms) | 18.3 | **10.0** | 54.6 | 249.0 | 579.3 |
-| Create 100k states (ms) | 37.8 | 39.9 | **23.0** | 163.8 | 115.9 |
-| Dispose 100k states (ms) | 15.2 | 46.4 | 92.3 | 97.0 | **6.1** |
-| Heap per state (bytes) | 818 | 626 | **306** | 1,439 | 1,138 |
-| 1M dependency lookups (ms) | **20.2** | 621.8 | n/a | 115.0 | n/a |
-| Frame, 1 of 1000 widgets updated (ms) | 1.47 | 1.35 | 1.95 | 2.52 | 2.48 |
+| Heap per state (bytes) | **258** | 626 | 306 | 1,439 | 1,138 |
+| Create 100k states (ms) | **16.0** | 41.0 | 21.4 | 180.4 | 115.6 |
+| Dispose 100k states (ms) | 11.0 | 47.4 | 96.1 | 95.5 | **6.2** |
+| Notify, 1M writes (ms) | 11.7 | **10.4** | 49.6 | 257.4 | 573.2 |
+| 1M dependency lookups (ms) | **20.4** | 620.1 | n/a | 114.3 | n/a |
+| Frame, 1 of 1000 widgets updated (ms) | 1.45 | 1.53 | 1.77 | 1.50 | 1.72 |
 | Stale rebuilds (of 99) | **0** | 99 | **0** | **0** | **0** |
 | Packages beyond Flutter SDK | **0** | 1 | 3 | 25 | 2 |
 
 How rxget compares:
 
-- **vs GetX:** `Get.find` is ~31× faster, disposal 3× faster, and there are
-  no stale rebuilds: a GetX `Obx` keeps rebuilding for variables it no longer
-  reads. GetX is still faster at a bare notification (10 vs 18 ns) and lighter
-  per variable.
-- **vs Riverpod:** notifications ~14× faster, creation 4×, disposal 6×, lookups
-  5.7×, and 1.8× less memory per state.
-- **vs MobX:** notifications ~32× faster, creation 3×, and 1.4× less memory.
-  MobX disposes faster.
-- **vs Bloc:** notifications 3× faster and disposal 6× faster. Bloc is leaner
-  per object and faster to create.
+- **Leanest and fastest to create of all five:** 258 bytes per reactive value
+  with a listener, 100k created in 16 ms.
+- **vs GetX:** `Get.find` ~30× faster, creation 2.6×, disposal 4.3×, 2.4× less
+  memory, and no stale rebuilds (a GetX `Obx` keeps rebuilding for variables
+  it no longer reads). GetX still leads raw notification by 1.3 ns per write.
+- **vs Riverpod:** notifications ~22× faster, creation 11×, disposal 9×,
+  lookups 5.6×, 5.6× less memory.
+- **vs MobX:** notifications ~49× faster, creation 7×, 4.4× less memory. MobX
+  disposes faster.
+- **vs Bloc:** notifications 4× faster, disposal 9×, creation 1.3×, 16% less
+  memory.
 - **Frame build time is equal within noise** across all five. Flutter's own
   build work dominates, so choose on design, not frame time.
+
+Compared with the previous measurement (2026-12-05), rxget itself went from 818
+to 258 bytes per state, and became 2.4× faster to create, 1.6× faster to notify
+and 1.4× faster to dispose, with behaviour unchanged.
 
 Source, method and raw results:
 [benchmarks/state_management_comparison](https://github.com/sugithGit/rxget/tree/master/benchmarks/state_management_comparison).

@@ -329,8 +329,8 @@ count.bindStream(someStream);                  // write every event into count;
 
 Stream delivery (`listen`, `stream`, `listenAndPump`) is **asynchronous** — a
 later microtask. For reacting to changes inside a controller, use
-[workers](workers.md) (`ever`, `once`, `everAll`), which run their callback
-**synchronously** right after the write and return a disposable `Worker`.
+[workers](workers.md) (`ever`, `once`, `everAll`), which are asynchronous in
+the same way and return a disposable `Worker`.
 
 ### Closing
 

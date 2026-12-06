@@ -64,7 +64,7 @@ export default function BenchmarksPage() {
       <Callout variant="note" title="Setup">
         <p>
           Apple M4, macOS 27, Flutter 3.47.5, release mode (heap: profile mode
-          with forced GC). rxget 1.0.0 (current master), get 4.7.3, flutter_bloc
+          with forced GC), measured 2026-12-06. rxget 1.0.0 (current master), get 4.7.3, flutter_bloc
           9.1.2, flutter_riverpod 3.5.0, mobx 2.7.0 + flutter_mobx 2.4.0. Each
           figure is the median of 3 runs of 7 interleaved rounds. Source and raw
           JSON: <code>benchmarks/state_management_comparison/</code>.
@@ -85,11 +85,11 @@ export default function BenchmarksPage() {
           </thead>
           <tbody className="text-muted-foreground">
             {[
-              ["Dependency lookup", "30.9× faster", "n/a", "5.7× faster", "n/a"],
-              ["Dispose 100k states", "3.0× faster", "6.1× faster", "6.4× faster", "2.5× slower"],
-              ["Notify 1M writes", "1.8× slower", "3.0× faster", "13.6× faster", "31.6× faster"],
-              ["Create 100k states", "1.06× faster (tie)", "1.6× slower", "4.3× faster", "3.1× faster"],
-              ["Heap per state", "1.3× more", "2.7× more", "1.8× less", "1.4× less"],
+              ["Dependency lookup", "30.5× faster", "n/a", "5.6× faster", "n/a"],
+              ["Create 100k states", "2.6× faster", "1.3× faster", "11.3× faster", "7.2× faster"],
+              ["Heap per state", "2.4× less", "1.2× less", "5.6× less", "4.4× less"],
+              ["Dispose 100k states", "4.3× faster", "8.7× faster", "8.7× faster", "1.8× slower"],
+              ["Notify 1M writes", "1.1× slower", "4.2× faster", "22× faster", "49× faster"],
               ["Stale rebuilds (of 99)", "0 vs 99", "0 vs 0", "0 vs 0", "0 vs 0"],
               ["Frame build, 1000 widgets", "tie", "tie", "tie", "tie"],
               ["Packages beyond Flutter SDK", "0 vs 1", "0 vs 3", "0 vs 25", "0 vs 2"],
@@ -120,30 +120,82 @@ export default function BenchmarksPage() {
       <h3>The short version</h3>
       <ul>
         <li>
-          <strong>Against GetX</strong>, the library it forked from, rxget is
-          about 31× faster at <code>Get.find</code> and 3× faster at
-          disposing state. It also doesn&apos;t rebuild widgets for values they
-          stopped reading, which GetX does every time. GetX still delivers a
-          bare notification faster: about 10&nbsp;ns per write against
-          18&nbsp;ns. Its heap cost per variable is also lower.
+          <strong>rxget is the lightest and fastest to create of all
+          five</strong>: 258&nbsp;bytes per reactive value with a listener,
+          and 16&nbsp;ms for 100,000 of them.
         </li>
         <li>
-          <strong>Against Riverpod and MobX</strong>, rxget is faster in every
-          timing except MobX&apos;s dispose: 13–32× on notifications, 3–4× on
-          creation. It also uses 28–43% less memory per state object.
+          <strong>Against GetX</strong>, the library it forked from:
+          <ul>
+            <li><code>Get.find</code> is 30× faster.</li>
+            <li>Creating state is 2.6× faster and disposing it 4.3× faster.</li>
+            <li>Each value uses 2.4× less memory.</li>
+            <li>
+              It never rebuilds a widget for a value the widget stopped
+              reading. GetX does, every time.
+            </li>
+            <li>
+              GetX still has the fastest bare notification, but only by
+              1.3&nbsp;ns per write (10.4 against 11.7&nbsp;ns).
+            </li>
+          </ul>
         </li>
         <li>
-          <strong>Against Bloc</strong>, rxget notifies 3× faster and disposes
-          6× faster. Bloc is the leanest per state (306&nbsp;bytes) and the
-          fastest to create, because a Cubit with a listener is a very small
-          object.
+          <strong>Against Riverpod and MobX</strong>, rxget is 22–49× faster
+          on notifications, 7–11× faster on creation, and uses 4–6× less
+          memory. Only MobX&apos;s dispose is quicker.
+        </li>
+        <li>
+          <strong>Against Bloc</strong>, rxget notifies 4× faster, disposes
+          9× faster, creates 1.3× faster and uses 16% less memory.
         </li>
         <li>
           <strong>In frames</strong>, all five are the same. Building 1,000
-          widgets costs about 8.5&nbsp;ms whichever library triggers it,
+          widgets costs about 8.7&nbsp;ms whichever library triggers it,
           because Flutter&apos;s own build work is most of the frame.
         </li>
       </ul>
+
+      <h3>Since the previous measurement</h3>
+      <p>
+        The same benchmark run against rxget the day before (2026-12-05) and
+        after the current round of optimisations:
+      </p>
+      <div className="not-prose my-6 overflow-x-auto">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-border text-left">
+              <th className="py-2 pr-4 font-semibold">rxget</th>
+              <th className="py-2 pr-4 font-semibold">Before</th>
+              <th className="py-2 pr-4 font-semibold">Now</th>
+              <th className="py-2 font-semibold">Change</th>
+            </tr>
+          </thead>
+          <tbody className="text-muted-foreground">
+            {[
+              ["Heap per state", "818 B", "258 B", "3.2× less"],
+              ["Create 100k states", "37.8 ms", "16.0 ms", "2.4× faster"],
+              ["Notify 1M writes", "18.3 ms", "11.7 ms", "1.6× faster"],
+              ["Dispose 100k states", "15.2 ms", "11.0 ms", "1.4× faster"],
+              ["1M dependency lookups", "20.2 ms", "20.4 ms", "unchanged"],
+            ].map((r) => (
+              <tr key={r[0]} className="border-b border-border/50">
+                <td className="py-2 pr-4 text-foreground">{r[0]}</td>
+                <td className="py-2 pr-4 font-mono text-xs">{r[1]}</td>
+                <td className="py-2 pr-4 font-mono text-xs">{r[2]}</td>
+                <td className={"py-2 " + (r[3] === "unchanged" ? "" : "text-primary")}>{r[3]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        How: a value&apos;s first listener is stored inline (no list until
+        there are two), debug-only and stream-only fields are allocated only
+        when used, a write does one disposal check and one comparison, and an{" "}
+        <code>ever</code> worker is one object instead of a chain of closures.
+        Behaviour is unchanged, including the worker timing.
+      </p>
 
       <h2>Notification throughput</h2>
       <p>
@@ -153,22 +205,20 @@ export default function BenchmarksPage() {
       <Bars
         unit="ms"
         rows={[
-          { lib: "rxget", v: 18.34 },
-          { lib: "GetX", v: 9.98 },
-          { lib: "Bloc", v: 54.58 },
-          { lib: "Riverpod", v: 248.99 },
-          { lib: "MobX", v: 579.25 },
+          { lib: "rxget", v: 11.66 },
+          { lib: "GetX", v: 10.39 },
+          { lib: "Bloc", v: 49.55 },
+          { lib: "Riverpod", v: 257.41 },
+          { lib: "MobX", v: 573.17 },
         ]}
       />
       <Verdict>
-        Per write: rxget 18&nbsp;ns, GetX 10&nbsp;ns, Bloc 55&nbsp;ns, Riverpod
-        249&nbsp;ns, MobX 579&nbsp;ns. rxget&apos;s workers call the listener
-        directly. Bloc goes through a broadcast stream (one microtask per
-        event), Riverpod through its provider graph, and MobX through an action
-        and reaction for each write. GetX is still ahead here: rxget does a
-        little more per write, checking for disposal and avoiding accidental
-        subscriptions. That&apos;s 8&nbsp;ns, invisible next to a 16&nbsp;ms
-        frame, but it&apos;s a real difference.
+        Per write: rxget 11.7&nbsp;ns, GetX 10.4&nbsp;ns, Bloc
+        50&nbsp;ns, Riverpod 257&nbsp;ns, MobX 573&nbsp;ns. rxget&apos;s
+        workers listen to the variable directly and batch each turn&apos;s
+        writes into one microtask. Bloc goes through a broadcast stream,
+        Riverpod through its provider graph, and MobX through an action and
+        reaction for every write. GetX keeps a 1.3&nbsp;ns lead per write.
       </Verdict>
 
       <h2>Create and dispose</h2>
@@ -177,30 +227,30 @@ export default function BenchmarksPage() {
       <Bars
         unit="ms"
         rows={[
-          { lib: "rxget", v: 37.76 },
-          { lib: "GetX", v: 39.91 },
-          { lib: "Bloc", v: 23.04 },
-          { lib: "Riverpod", v: 163.83 },
-          { lib: "MobX", v: 115.9 },
+          { lib: "rxget", v: 16.03 },
+          { lib: "GetX", v: 40.96 },
+          { lib: "Bloc", v: 21.44 },
+          { lib: "Riverpod", v: 180.38 },
+          { lib: "MobX", v: 115.56 },
         ]}
       />
       <h3>Dispose</h3>
       <Bars
         unit="ms"
         rows={[
-          { lib: "rxget", v: 15.24 },
-          { lib: "GetX", v: 46.41 },
-          { lib: "Bloc", v: 92.33 },
-          { lib: "Riverpod", v: 96.97 },
-          { lib: "MobX", v: 6.09 },
+          { lib: "rxget", v: 11.0 },
+          { lib: "GetX", v: 47.42 },
+          { lib: "Bloc", v: 96.14 },
+          { lib: "Riverpod", v: 95.48 },
+          { lib: "MobX", v: 6.18 },
         ]}
       />
       <Verdict>
-        Disposal is where rxget&apos;s design pays off: closing a variable
-        removes listeners without stream machinery, so it is 3× faster than
-        GetX and 6× faster than Bloc and Riverpod. Bloc and Riverpod both
-        close asynchronous streams or provider elements. MobX&apos;s reaction
-        disposers are cheaper still.
+        rxget creates state faster than all four: an <code>Rx</code> with
+        one listener is a single small object, and its first listener is
+        stored inline. Disposal is 4× faster than GetX and 9× faster than Bloc
+        and Riverpod, which close asynchronous streams or provider elements.
+        MobX&apos;s reaction disposers are cheaper still.
       </Verdict>
 
       <h2>Memory per state object</h2>
@@ -209,7 +259,7 @@ export default function BenchmarksPage() {
         unit="B"
         digits={0}
         rows={[
-          { lib: "rxget", v: 818 },
+          { lib: "rxget", v: 258 },
           { lib: "GetX", v: 626 },
           { lib: "Bloc", v: 306 },
           { lib: "Riverpod", v: 1439 },
@@ -217,9 +267,9 @@ export default function BenchmarksPage() {
         ]}
       />
       <Verdict>
-        rxget sits in the middle. It uses less than Riverpod (1.8×) and MobX
-        (1.4×), and more than GetX and Bloc. A thousand reactive variables cost
-        rxget about 0.8&nbsp;MB.
+        rxget is the leanest of the five: 258&nbsp;bytes, against Bloc 306,
+        GetX 626, MobX 1,138 and Riverpod 1,439. A thousand reactive values
+        with a listener each cost rxget about a quarter of a megabyte.
       </Verdict>
 
       <h2>Dependency lookup</h2>
@@ -227,19 +277,19 @@ export default function BenchmarksPage() {
       <Bars
         unit="ms"
         rows={[
-          { lib: "rxget", v: 20.15 },
-          { lib: "GetX", v: 621.75 },
-          { lib: "Riverpod", v: 115.0 },
+          { lib: "rxget", v: 20.36 },
+          { lib: "GetX", v: 620.08 },
+          { lib: "Riverpod", v: 114.28 },
           { lib: "Bloc", v: null, note: "via context" },
           { lib: "MobX", v: null, note: "no DI" },
         ]}
       />
       <Verdict>
-        <code>Get.find</code> costs 20&nbsp;ns in rxget and 622&nbsp;ns in
-        GetX, about 31× less. GetX builds a string key from the type name on
+        <code>Get.find</code> costs 20&nbsp;ns in rxget and 620&nbsp;ns in
+        GetX, about 30× less. GetX builds a string key from the type name on
         every lookup. rxget uses a <code>(Type, tag)</code> record and a single
         hash lookup. Riverpod&apos;s <code>container.read</code> takes
-        115&nbsp;ns. Bloc resolves through <code>BuildContext</code>, and MobX
+        114&nbsp;ns. Bloc resolves through <code>BuildContext</code>, and MobX
         has no container, so neither has a comparable number.
       </Verdict>
 
@@ -253,11 +303,11 @@ export default function BenchmarksPage() {
         unit="ms"
         digits={2}
         rows={[
-          { lib: "rxget", v: 8.68 },
-          { lib: "GetX", v: 8.45 },
-          { lib: "Bloc", v: 8.38 },
-          { lib: "Riverpod", v: 8.35 },
-          { lib: "MobX", v: 8.27 },
+          { lib: "rxget", v: 8.73 },
+          { lib: "GetX", v: 8.65 },
+          { lib: "Bloc", v: 8.73 },
+          { lib: "Riverpod", v: 8.66 },
+          { lib: "MobX", v: 8.59 },
         ]}
       />
       <h3>1,000 widgets, one of them updated</h3>
@@ -265,21 +315,19 @@ export default function BenchmarksPage() {
         unit="ms"
         digits={2}
         rows={[
-          { lib: "rxget", v: 1.47 },
-          { lib: "GetX", v: 1.35 },
-          { lib: "Bloc", v: 1.95 },
-          { lib: "Riverpod", v: 2.52 },
-          { lib: "MobX", v: 2.48 },
+          { lib: "rxget", v: 1.45 },
+          { lib: "GetX", v: 1.53 },
+          { lib: "Bloc", v: 1.77 },
+          { lib: "Riverpod", v: 1.5 },
+          { lib: "MobX", v: 1.72 },
         ]}
       />
       <Verdict>
         All five rebuild exactly the widgets that depend on the change: 1,000
         in the first case, 1 in the second. Frame cost is then mostly
-        Flutter&apos;s own work, so the libraries end up within about a
-        millisecond of each other. In the single-update case, rxget and GetX
-        have the lowest medians (1.4–1.5&nbsp;ms against 2.0–2.5&nbsp;ms), but
-        the p90s overlap (3.0–4.0&nbsp;ms for all five). Don&apos;t pick a
-        library on frame time.
+        Flutter&apos;s own work, and the libraries land within a few tenths of
+        a millisecond of each other: 1.45–1.77&nbsp;ms median, with p90s of
+        2.9–3.4&nbsp;ms for all five. Don&apos;t pick a library on frame time.
       </Verdict>
 
       <h2>Stale subscriptions</h2>
@@ -337,7 +385,7 @@ export default function BenchmarksPage() {
       <ul>
         <li>
           <strong>No library here is slow enough to drop frames on its
-          own.</strong> Even MobX&apos;s 579&nbsp;ns per notification is 0.004%
+          own.</strong> Even MobX&apos;s 573&nbsp;ns per notification is 0.004%
           of a 16&nbsp;ms frame. The differences matter at scale: thousands of
           writes per frame, large lists, frequent screen churn.
         </li>

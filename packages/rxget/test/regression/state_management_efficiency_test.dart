@@ -120,6 +120,62 @@ void main() {
       },
     );
 
+    test(
+      'with a condition, a throwing callback still keeps delivering',
+      () async {
+        final rx = 0.obs;
+        final seen = <int>[];
+        final errors = <Object>[];
+        await runZonedGuarded(
+          () async {
+            ever<int>(
+              rx,
+              (v) {
+                if (v == 2) {
+                  throw StateError('boom');
+                }
+                seen.add(v);
+              },
+              condition: () => true,
+            );
+            rx
+              ..value = 1
+              ..value = 2
+              ..value = 3;
+            await Future<void>.delayed(Duration.zero);
+          },
+          (e, _) => errors.add(e),
+        );
+        expect(errors.single, isA<StateError>());
+        expect(seen, [1, 3]);
+      },
+    );
+
+    test('once whose callback throws reports it and stays disposed', () async {
+      final rx = 0.obs;
+      var calls = 0;
+      final errors = <Object>[];
+      late Worker worker;
+      await runZonedGuarded(
+        () async {
+          worker = once<int>(rx, (_) {
+            calls++;
+            throw StateError('boom');
+          });
+          rx
+            ..value = 1
+            ..value = 2;
+          await Future<void>.delayed(Duration.zero);
+          rx.value = 3;
+          await Future<void>.delayed(Duration.zero);
+        },
+        (e, _) => errors.add(e),
+      );
+      expect(calls, 1);
+      expect(errors, hasLength(1));
+      expect(worker.disposed, isTrue);
+    });
+
     test('callbacks run in the zone the worker was created in', () async {
       final rx = 0.obs;
       Object? seenTag;

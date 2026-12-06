@@ -372,9 +372,9 @@ Testing facts agents get wrong:
 - `Get.put` does not overwrite (it keeps the old instance); register fakes **before** the code under test
   registers the real thing, or use `Get.replace`.
 - `onReady()` never runs in plain `test()`; it needs a frame (`testWidgets`).
-- `ever`/`once`/`everAll` callbacks run synchronously inside the write — assert
-  right after it. Only `rx.listen`/`rx.stream` (and workers given
-  `onError`/`onDone`) are async.
+- `ever`/`once`/`everAll` callbacks (and `rx.listen`/`rx.stream`) run in a
+  microtask after the write. Yield before asserting:
+  `await Future<void>.delayed(Duration.zero);`.
 - `Obx`/`GetBuilder` changes need exactly one `await tester.pump()`. An `Obl`
   effect runs by the next `pump()`, not synchronously on the write.
 - A `Timer` your controller started (debounce/throttle) must be cancelled or
@@ -455,6 +455,7 @@ Do not generate any of these:
 | `Get.put(controller)` in `build` | Second call is ignored; controller never deleted | `GetInWidget` |
 | `GetBuilder` as first resolver of a lazy `GetIn` controller | Deletes it on unmount while the scope lives | `autoRemove: false`, or `lazy: false` |
 | No teardown between tests | Registrations and controllers leak into the next test | `tearDown(Get.reset)` |
+| Asserting a worker's effect right after the write | Workers run in a later microtask | `await Future<void>.delayed(Duration.zero)` (or `tester.pump()`) first |
 | Using `debounce(...)`/`interval(...)`/`Debouncer` | Removed from rxget | `ever` + a `Timer` cancelled in `onClose()` (see workers.md) |
 | Starting a `Timer` without cancelling it in `onClose()` | Fires after the controller is gone; fails widget tests | `_timer?.cancel()` in `onClose()` before `super.onClose()` |
 | Changing `GetInWidget.dependencies` on rebuild | Registered once at mount; debug assert | New `Key` on the `GetInWidget` |

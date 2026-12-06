@@ -5,7 +5,7 @@ import { PageNav } from "@/components/docs/PageNav";
 export const metadata = {
   title: "Workers — rxget",
   description:
-    "ever, everAll and once: reacting to a reactive variable with logic instead of a rebuild. Synchronous delivery, disposal, and debounce/throttle recipes built on ever and a Timer.",
+    "ever, everAll and once: reacting to a reactive variable with logic instead of a rebuild. Delivery timing, disposal, and debounce/throttle recipes built on ever and a Timer.",
 };
 
 export default function WorkersPage() {
@@ -59,29 +59,41 @@ export default function WorkersPage() {
         </p>
       </Callout>
 
-      <h2>Delivery is synchronous</h2>
+      <h2>When a worker runs</h2>
       <p>
-        A worker listens to the variable directly. Its callback runs{" "}
-        <em>inside</em> the write, before the next line of your code:
+        A worker listens to the variable directly, without a stream. It
+        captures each value at the write and delivers it in a microtask{" "}
+        <em>after</em> the write, the same timing as rxget 1.0.0:
       </p>
       <CodeBlock>{`ever<int>(state._count, (c) => print('worker: $c'));
 
-state._count.value = 1;   // prints "worker: 1" here
-print('after write');     // then this`}</CodeBlock>
+state._count.value = 1;
+state._count.value = 2;
+print('after writes');    // prints first
+// then, in one microtask: "worker: 1", "worker: 2"`}</CodeBlock>
       <ul>
         <li>
-          Keep callbacks short. Anything slow belongs in an <code>async</code>{" "}
-          method the callback starts without awaiting.
+          Every write is delivered, in order, with the value it wrote. Several
+          writes in one turn share one microtask.
         </li>
         <li>
-          In tests, assert right after the write. There&apos;s no need to
-          yield to the event loop.
+          The <code>condition</code> is checked at delivery. Values still
+          queued when the worker is disposed are dropped.
         </li>
         <li>
-          Passing <code>onError</code> or <code>onDone</code> switches that
-          worker to the variable&apos;s stream, and delivery becomes
-          asynchronous (a later microtask). <code>rx.listen(…)</code> and{" "}
-          <code>rx.stream</code> are always asynchronous.
+          The callback runs in the zone the worker was created in. An error it
+          throws goes to that zone and doesn&apos;t stop later deliveries.
+        </li>
+        <li>
+          In tests, yield before asserting:{" "}
+          <code>await Future&lt;void&gt;.delayed(Duration.zero)</code>, or{" "}
+          <code>tester.pump()</code> / <code>async.elapse(…)</code>, both of
+          which flush microtasks.
+        </li>
+        <li>
+          Passing <code>onError</code> or <code>onDone</code> makes the worker
+          subscribe to the variable&apos;s stream instead. Delivery is
+          asynchronous either way.
         </li>
       </ul>
 
@@ -236,7 +248,7 @@ void onClose() {
   state._value,
   _onChange,
   condition: () => state.isEnabled,   // skip the callback when false
-  // Either of these switches to async, stream-based delivery:
+  // Either of these makes the worker use the variable's stream:
   onError: (Object e) => log(e),
   onDone: () => log('stream closed'),
   cancelOnError: false,

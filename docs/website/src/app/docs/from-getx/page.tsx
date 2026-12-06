@@ -120,7 +120,7 @@ export default function FromGetXPage() {
               feature="Workers"
               getx
               rxget
-              note="ever, everAll, once kept (now synchronous). debounce and interval removed — use ever + Timer."
+              note="ever, everAll, once kept, same timing. debounce and interval removed — use ever + Timer."
             />
             <Row
               feature="Get.put / find / lazyPut"

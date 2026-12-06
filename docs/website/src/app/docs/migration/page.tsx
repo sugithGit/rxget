@@ -385,8 +385,7 @@ class AppController extends GetxController<_AppState> with WidgetsBindingObserve
       <h3>Workers</h3>
       <p>
         <code>ever</code>, <code>everAll</code> and <code>once</code> port
-        unchanged, except that callbacks now run synchronously during the
-        write. Keep the <code>Worker</code> handle and dispose it in{" "}
+        unchanged, including their timing (a microtask after the write). Keep the <code>Worker</code> handle and dispose it in{" "}
         <code>onClose()</code>. The variable now lives on the state:{" "}
         <code>ever(state._query, …)</code>.
       </p>
@@ -511,7 +510,7 @@ Get.spawn<RowController>(() => RowController());`}</CodeBlock>
           [".obs, Rx<T>, Rxn<T>, RxInt, RxList, RxMap, RxSet…", "Identical. Declare them in a private GetxState."],
           ["Obx", "Identical."],
           ["GetBuilder, update([ids])", "Identical."],
-          ["ever, everAll, once", "Same API. Callbacks now run synchronously during the write."],
+          ["ever, everAll, once", "Identical (same API, same microtask timing)."],
           ["Get.put / find / lazyPut / delete / deleteAll", "Identical. Get.reset() also closes controllers."],
           ["Get.replace / lazyReplace / isRegistered / putOrFind / findOrNull", "Identical."],
           ["tag, permanent, fenix", "Identical."],

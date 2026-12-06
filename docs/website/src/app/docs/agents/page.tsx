@@ -424,7 +424,7 @@ class ProfileController extends GetxController<_ProfileState> {
           ["Getters written in the @getxState schema", "The generator ignores them; they never reach _State.", "extension XDerived on _XState { … } in the controller library."],
           ["state.count = 1 from a widget", "Generated setters are public, but views must only read.", "Call a controller method."],
           ["Asserting right after a write in a widget test", "Rebuild is scheduled, not immediate.", "await tester.pump() first."],
-          ["await Future.delayed(Duration.zero) before checking an ever/once callback", "Unneeded: workers run synchronously inside the write.", "Assert right after the write (only listen() and onError/onDone workers are async)."],
+          ["Asserting an ever/once callback right after the write", "Workers deliver in a microtask after the write: the assertion runs first.", "await Future<void>.delayed(Duration.zero) (or pump / elapse) before asserting."],
         ]}
       />
 

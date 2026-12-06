@@ -24,10 +24,11 @@ depends on nothing but the Flutter SDK.
 - **Familiar.** `.obs`, `Obx`, `GetBuilder`, `Get.put`/`Get.find`, workers and
   `onInit`/`onClose` work as they do in GetX.
 - **Measured, not claimed.** In a release-mode comparison against GetX, Bloc,
-  Riverpod and MobX, rxget's `Get.find` is ~31× faster than GetX's, its
-  notifications are 3–32× faster than Bloc, Riverpod and MobX, and it adds no
-  packages beyond the Flutter SDK. GetX still wins raw notification speed, and
-  Bloc uses less memory per object. Full table:
+  Riverpod and MobX, rxget uses the least memory per reactive value (258 bytes)
+  and creates state fastest, its `Get.find` is ~30× faster than GetX's, its
+  notifications are 4–49× faster than Bloc, Riverpod and MobX, and it adds no
+  packages beyond the Flutter SDK. GetX still leads raw notification speed by
+  about 1 ns per write. Full table:
   [packages/rxget/README.md#performance](packages/rxget/README.md#performance).
 
 ## Packages

@@ -2,7 +2,7 @@ import Link from "next/link";
 
 /**
  * Measured results from benchmarks/state_management_comparison
- * (results/2026-12-05-macos-m4.json). Release mode, Apple M4. Keep this in
+ * (results/2026-12-06-macos-m4.json). Release mode, Apple M4. Keep this in
  * sync with that file; every page that shows numbers renders from here.
  */
 export type Lib = "rxget" | "GetX" | "Bloc" | "Riverpod" | "MobX";
@@ -21,38 +21,38 @@ export const metrics: Metric[] = [
     label: "Notify 1M writes",
     unit: "ms",
     digits: 1,
-    values: { rxget: 18.34, GetX: 9.98, Bloc: 54.58, Riverpod: 248.99, MobX: 579.25 },
+    values: { rxget: 11.66, GetX: 10.39, Bloc: 49.55, Riverpod: 257.41, MobX: 573.17 },
   },
   {
     label: "Create 100k states",
     unit: "ms",
     digits: 1,
-    values: { rxget: 37.76, GetX: 39.91, Bloc: 23.04, Riverpod: 163.83, MobX: 115.9 },
+    values: { rxget: 16.03, GetX: 40.96, Bloc: 21.44, Riverpod: 180.38, MobX: 115.56 },
   },
   {
     label: "Dispose 100k states",
     unit: "ms",
     digits: 1,
-    values: { rxget: 15.24, GetX: 46.41, Bloc: 92.33, Riverpod: 96.97, MobX: 6.09 },
+    values: { rxget: 11.0, GetX: 47.42, Bloc: 96.14, Riverpod: 95.48, MobX: 6.18 },
   },
   {
     label: "Heap per state",
     unit: "B",
     digits: 0,
-    values: { rxget: 818, GetX: 626, Bloc: 306, Riverpod: 1439, MobX: 1138 },
+    values: { rxget: 258, GetX: 626, Bloc: 306, Riverpod: 1439, MobX: 1138 },
   },
   {
     label: "1M dependency lookups",
     unit: "ms",
     digits: 1,
-    values: { rxget: 20.15, GetX: 621.75, Bloc: null, Riverpod: 115.0, MobX: null },
+    values: { rxget: 20.36, GetX: 620.08, Bloc: null, Riverpod: 114.28, MobX: null },
   },
   {
     label: "Frame, 1 of 1000 widgets updated (median)",
     unit: "ms",
     digits: 2,
     noisy: true,
-    values: { rxget: 1.47, GetX: 1.35, Bloc: 1.95, Riverpod: 2.52, MobX: 2.48 },
+    values: { rxget: 1.45, GetX: 1.53, Bloc: 1.77, Riverpod: 1.5, MobX: 1.72 },
   },
   {
     label: "Stale rebuilds (of 99)",

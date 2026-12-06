@@ -383,21 +383,23 @@ test('setting the same value does not notify', () async {
 
       <h2>Workers</h2>
       <p>
-        <code>ever</code>, <code>everAll</code> and <code>once</code> run their
-        callback synchronously, inside the write, so assert straight after it.
-        (A worker given <code>onError</code>/<code>onDone</code> uses the
-        stream and is asynchronous, like <code>listen</code>.)
+        <code>ever</code>, <code>everAll</code> and <code>once</code> deliver
+        in a microtask after the write, so yield once before asserting. Every
+        write is delivered, in order.
       </p>
-      <CodeBlock>{`test('ever fires on each change', () {
+      <CodeBlock>{`test('ever fires on each change', () async {
   final count = 0.obs;
   final seen = <int>[];
   final w = ever<int>(count, seen.add);
 
   count.value = 1;
-  expect(seen, [1]);                           // already delivered
+  expect(seen, isEmpty);                       // not yet: delivered in a microtask
+  await Future<void>.delayed(Duration.zero);
+  expect(seen, [1]);
 
   w.dispose();
   count.value = 2;
+  await Future<void>.delayed(Duration.zero);
   expect(seen, [1]);                           // disposed — no more calls
   count.close();
 });`}</CodeBlock>
@@ -647,8 +649,8 @@ test('autosave is debounced', () {
             />
             <Row
               a="Worker callback never ran"
-              b="The worker was disposed, its condition was false, the value was equal, or it uses onError/onDone (async)."
-              c="Check the condition; use trigger() for equal values; await Future<void>.delayed(Duration.zero) for stream-based workers."
+              b="Asserted before delivery (workers run in a microtask after the write), or the worker was disposed, its condition was false, or the value was equal."
+              c="await Future<void>.delayed(Duration.zero) first; check the condition; use trigger() for equal values."
             />
             <Row
               a="onReady never called"

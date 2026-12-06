@@ -199,7 +199,7 @@ final c = Get.put(CounterController());       // onInit runs now; onReady needs 
 c.increment();
 expect(c.state.count, 1);                     // read state; write via methods
 
-// ever / once deliver synchronously — assert right after the write
+await Future<void>.delayed(Duration.zero);    // let ever / once deliver
 await tester.pump();                          // let Obx / GetBuilder rebuild
 Get.delete<C>();                              // cancel the controller's timers in-test
 await tester.pumpWidget(const SizedBox());    // unmount a GetInWidget scope`}</CodeBlock>

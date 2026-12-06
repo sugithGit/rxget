@@ -256,21 +256,38 @@ class _ListenerWorker<T> extends Worker {
       return;
     }
     final callback = _callback;
-    for (var i = 0; i < batch.length; i++) {
-      if (_disposed) {
-        return;
-      }
-      if (!_always && !_conditional(_condition)) {
-        continue;
-      }
-      if (_once) {
-        dispose();
-      }
-      // Like a stream subscription: an error thrown by the callback goes to
-      // the worker's zone, and later values are still delivered.
+    final length = batch.length;
+    var i = 0;
+    // One `try` around the loop rather than one per value. If a callback
+    // throws, the error goes to the worker's zone (as with a stream
+    // subscription) and delivery resumes with the next value.
+    while (i < length) {
       try {
-        callback(batch[i]);
+        if (_always && !_once) {
+          // The common `ever` without a condition.
+          for (; i < length; i++) {
+            if (_disposed) {
+              return;
+            }
+            callback(batch[i]);
+          }
+          return;
+        }
+        for (; i < length; i++) {
+          if (_disposed) {
+            return;
+          }
+          if (!_always && !_conditional(_condition)) {
+            continue;
+          }
+          if (_once) {
+            dispose();
+          }
+          callback(batch[i]);
+        }
+        return;
       } on Object catch (error, stack) {
+        i++; // skip the value whose callback threw
         _zone.handleUncaughtError(error, stack);
       }
     }

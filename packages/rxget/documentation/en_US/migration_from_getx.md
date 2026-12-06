@@ -390,7 +390,7 @@ See the [rxget_lint README](../../../rxget_lint/README.md).
 | `Obx` | same |
 | `GetBuilder<T>`, `update([ids])`, `id`, `tag`, `init`, `filter`, `autoRemove`, `assignId`, `global` | same |
 | `Get.put`, `Get.lazyPut`, `Get.find`, `Get.delete`, `Get.deleteAll`, `Get.replace`, `Get.lazyReplace`, `Get.reload`, `Get.isRegistered`, `Get.isPrepared`, `tag`, `permanent`, `fenix` | same |
-| `ever`, `once`, `everAll`, `Worker`, `Workers` | same API; callbacks now run synchronously after the write |
+| `ever`, `once`, `everAll`, `Worker`, `Workers` | same; callbacks run in a microtask after the write |
 | `onInit`, `onReady`, `onClose`, `initialized`, `isClosed` | same |
 | `GetxController` | now `GetxController<_PrivateState>` |
 | `RxController` | same (lifecycle only) |

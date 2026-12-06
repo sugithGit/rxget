@@ -149,19 +149,21 @@ controller.increment();`}</CodeBlock>
       <MetricsVs other="Bloc" />
       <ul>
         <li>
-          <strong>Notifications are 3× faster</strong> in rxget: a write calls
-          the listener directly, while a Cubit&apos;s <code>emit</code> goes
-          through a broadcast stream and arrives a microtask later.
+          <strong>Notifications are 4× faster</strong> in rxget (12 vs
+          50&nbsp;ns per write). Both deliver a microtask after the write, but
+          rxget batches a turn&apos;s writes from a plain listener, while a
+          Cubit&apos;s <code>emit</code> goes through a broadcast stream event
+          by event.
         </li>
         <li>
-          <strong>Disposal is 6× faster</strong>, because closing a Cubit
+          <strong>Disposal is 9× faster</strong>, because closing a Cubit
           closes an asynchronous <code>StreamController</code>.
         </li>
         <li>
-          <strong>Bloc is leaner per object</strong>: 306 bytes and 1.6×
-          faster to create. A Cubit holding an <code>int</code> is a very small
-          thing. If you hold tens of thousands of separate state objects, that
-          counts.
+          <strong>rxget is leaner, narrowly</strong>: 258 bytes per value against
+          a Cubit&apos;s 306, and 1.3× faster to create. A Cubit is already a
+          small object, so these two are close; on every other timing the gap
+          is 4× or more.
         </li>
         <li>
           Frame build times are within noise of each other, and both rebuild

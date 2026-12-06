@@ -139,14 +139,19 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
       <MetricsVs other="GetX" />
       <ul>
         <li>
-          <strong><code>Get.find</code> is about 31× faster</strong> (20 vs
-          622&nbsp;ns). GetX builds a string from the type name on every
+          <strong><code>Get.find</code> is about 30× faster</strong> (20 vs
+          620&nbsp;ns). GetX builds a string from the type name on every
           lookup; rxget hashes a <code>(Type, tag)</code> record once.
         </li>
         <li>
-          <strong>Disposing state is 3× faster</strong>, because closing an{" "}
-          <code>Rx</code> removes plain listeners instead of tearing down
-          stream machinery.
+          <strong>Creating state is 2.6× faster and disposing it 4.3×
+          faster</strong>. An <code>Rx</code> with a listener is one small
+          object with its first listener stored inline, and closing it removes
+          plain listeners instead of tearing down stream machinery.
+        </li>
+        <li>
+          <strong>2.4× less memory</strong>: 258 bytes per value with a
+          listener, against GetX&apos;s 626.
         </li>
         <li>
           <strong>No stale rebuilds.</strong> A GetX <code>Obx</code> that
@@ -154,11 +159,10 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
           rebuilds out of 99 in the benchmark. rxget does 0.
         </li>
         <li>
-          <strong>Where GetX is ahead:</strong> a bare notification costs
-          10&nbsp;ns in GetX against 18&nbsp;ns in rxget, and a variable with
-          a listener takes 626 bytes against 818. rxget pays for its
-          close-safety checks and its per-build dependency tracking. Neither
-          gap is visible in a frame.
+          <strong>Where GetX is ahead:</strong> a bare notification, by
+          1.3&nbsp;ns per write (10.4 against 11.7&nbsp;ns). That&apos;s the
+          one metric where GetX still leads, and nowhere near visible in a
+          frame.
         </li>
       </ul>
 

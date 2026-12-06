@@ -3,7 +3,9 @@
 Runs the same scenarios on **rxget, GetX, Bloc, Riverpod and MobX** in a
 release-mode Flutter macOS app and prints one `BENCH {...}` JSON line.
 
-Results: [`results/2026-12-05-macos-m4.json`](results/2026-12-05-macos-m4.json).
+Results: [`results/2026-12-06-macos-m4.json`](results/2026-12-06-macos-m4.json)
+(current). [`results/2026-12-05-macos-m4.json`](results/2026-12-05-macos-m4.json)
+is the earlier run, before rxget's memory and write-path optimisations.
 They're written up on the website at `/docs/benchmarks`.
 
 ## Run it
@@ -42,7 +44,8 @@ library's documentation recommends.
 | `staleRebuilds` | One widget reads `sources[selector]`. It is pointed at each of 100 sources in turn, then every source it no longer reads is written once. Counts the rebuilds those writes cause; the correct answer is 0. |
 
 Timings: 7 rounds per process, libraries visited in a rotated order each round,
-median per library. The published file is the median of 3 process runs.
+median per library. The published file is the median of 3 process runs;
+widget-frame figures use only runs with zero frame timeouts.
 
 ## Caveats
 

@@ -136,18 +136,18 @@ controller.increment();`}</CodeBlock>
       <MetricsVs other="Riverpod" />
       <ul>
         <li>
-          <strong>Notifications are about 14× faster</strong> (18 vs
-          249&nbsp;ns per write), and creating state is 4× faster. Each
+          <strong>Notifications are about 22× faster</strong> (12 vs
+          257&nbsp;ns per write), and creating state is 11× faster. Each
           Riverpod update runs through the provider graph: elements,
           dependency checks and listener bookkeeping.
         </li>
         <li>
-          <strong>Lookups are 5.7× faster</strong>: <code>Get.find</code>{" "}
+          <strong>Lookups are 5.6× faster</strong>: <code>Get.find</code>{" "}
           against <code>container.read</code>.
         </li>
         <li>
-          <strong>Memory is 1.8× lower</strong> per state object (818 vs 1,439
-          bytes), and disposal is 6× faster.
+          <strong>Memory is 5.6× lower</strong> per state object (258 vs 1,439
+          bytes), and disposal is 9× faster.
         </li>
         <li>
           <strong>Dependencies:</strong> rxget adds none.{" "}

@@ -43,6 +43,16 @@
   "was used after being closed".
 
 ### Improved
+* Lower memory and faster writes, with unchanged behaviour (release build,
+  Apple M4, `benchmarks/state_management_comparison`, rxget vs GetX 4.7.3):
+  heap per state with an `ever` listener 818 → 258 bytes (GetX 626, Bloc
+  306); create 100k states + listeners 37.8 → ~14 ms (GetX ~42); dispose
+  15.2 → ~11 ms (GetX ~47); 1M writes 18.3 → ~11.6 ms (GetX ~10.4; the
+  remaining gap is the 1.0.0 microtask delivery that workers keep).
+  How: the first listener is stored inline (no list until there are two),
+  debug-only and stream-only fields move into objects allocated on first
+  use, a write does one disposal check and one comparison, and an `ever`
+  worker is a single object instead of a chain of closures.
 * Workers (`ever`, `everAll`, `once`) subscribe directly to the variable
   instead of going through a stream: ~32× faster per change. Delivery timing
   is unchanged from 1.0.0 — the value is captured at the write and the

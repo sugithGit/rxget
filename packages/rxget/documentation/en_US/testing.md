@@ -275,11 +275,11 @@ listener.
 
 ## Workers
 
-`ever`, `everAll` and `once` run their callback **synchronously inside the
-write**, so assert straight after it — no `await` needed:
+Worker callbacks (`ever`, `everAll`, `once`) run in a microtask **after** the
+write. Let the event loop turn before asserting:
 
 ```dart
-test('ever sees each distinct change', () {
+test('ever sees each distinct change', () async {
   final x = 0.obs;
   final seen = <int>[];
   final w = ever<int>(x, seen.add);
@@ -287,9 +287,13 @@ test('ever sees each distinct change', () {
   x.value = 1;
   x.value = 1; // equal: no event
   x.value = 2;
+  expect(seen, isEmpty);                     // not delivered yet
+
+  await Future<void>.delayed(Duration.zero);
   expect(seen, [1, 2]);
 
-  x.refresh(); // always notifies
+  x.refresh();                               // always notifies
+  await Future<void>.delayed(Duration.zero);
   expect(seen, [1, 2, 2]);
 
   w.dispose();
@@ -297,11 +301,10 @@ test('ever sees each distinct change', () {
 });
 ```
 
-`once`, `everAll` and the `condition:` parameter are tested the same way.
-
-Two exceptions are asynchronous: a worker created with `onError`/`onDone`
-(it uses the stream), and plain `rx.listen(...)` / `rx.stream`. For those, let
-the event loop turn before asserting: `await Future<void>.delayed(Duration.zero);`.
+`once`, `everAll`, the `condition:` parameter, `rx.listen(...)` and
+`rx.stream` are tested the same way. In a widget test, `await tester.pump()`
+also flushes microtasks; with `fake_async`, use `async.flushMicrotasks()` (or
+`async.elapse(...)`, which flushes them too).
 
 Debounce/throttle built from `ever` + `Timer` need fake time — see
 [below](#timers-debounce-and-throttle).
@@ -711,7 +714,7 @@ void main() {
 | Fake is ignored | Real implementation registered first, `put` does not overwrite | Register the fake earlier, or `Get.replace` |
 | `Get.find<Repo>()` throws with a fake registered | Registered as the concrete type | `Get.put<Repo>(FakeRepo())` |
 | `onReady()` logic not running | Plain `test()` draws no frames | `testWidgets`, or call the method directly |
-| `listen`/`stream` callback "didn't fire" | Stream delivery is async (workers are not) | `await Future<void>.delayed(Duration.zero)` |
+| Worker / `listen` callback "didn't fire" | Workers and streams deliver in a later microtask | `await Future<void>.delayed(Duration.zero)` (or `pump` / `flushMicrotasks`) before asserting |
 | UI didn't change after a write | No frame pumped | `await tester.pump()` |
 | "A Timer is still pending" | A `Timer` your code started is still running at test end | `Get.delete` the controller (cancels it in `onClose`) or `pump` past the delay, inside the test body |
 | Captured list events all equal | Rx collections emit the same object | Count notifications or copy in the listener |

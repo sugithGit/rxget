@@ -115,18 +115,19 @@ class CounterController extends GetxController<_CounterState> {
       <MetricsVs other="MobX" />
       <ul>
         <li>
-          <strong>Notifications are about 32× faster</strong> in rxget (18 vs
-          579&nbsp;ns per write). Each MobX write runs as an action, then
+          <strong>Notifications are about 49× faster</strong> in rxget (12 vs
+          573&nbsp;ns per write). Each MobX write runs as an action, then
           schedules and runs its reactions: correct and powerful, but heavy
-          per write. rxget calls the listener directly.
+          per write. rxget queues the value from a plain listener and delivers
+          a turn&apos;s writes in one microtask.
         </li>
         <li>
-          <strong>Creating state is 3× faster</strong>, and rxget uses 1.4×
-          less memory per state object (818 vs 1,138 bytes).
+          <strong>Creating state is 7× faster</strong>, and rxget uses 4.4×
+          less memory per state object (258 vs 1,138 bytes).
         </li>
         <li>
           <strong>MobX disposes faster</strong>: a reaction disposer is cheaper
-          than closing an <code>Rx</code> and its worker (6 vs 15&nbsp;ms per
+          than closing an <code>Rx</code> and its worker (6 vs 11&nbsp;ms per
           100k).
         </li>
         <li>
@@ -180,8 +181,8 @@ class CounterController extends GetxController<_CounterState> {
           costs 20&nbsp;ns; MobX needs a second package for this.
         </li>
         <li>
-          <strong>Raw speed.</strong> 32× faster notifications and 3× faster
-          creation, with less memory per object.
+          <strong>Raw speed and size.</strong> 49× faster notifications, 7×
+          faster creation and 4.4× less memory per object.
         </li>
         <li>
           <strong>Lifecycle hooks</strong> (<code>onInit</code>,{" "}

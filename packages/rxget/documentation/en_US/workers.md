@@ -82,8 +82,9 @@ Disposing one worker does not affect other subscribers: a later `listen` or
 
 ## Timing
 
-`ever`, `everAll` and `once` run their callback **synchronously, inside the
-write**: by the time `rx.value = x` returns, the callback has run.
+Worker callbacks are **asynchronous**: they run in a microtask after the write,
+not inside it. Code right after `rx.value = x` does not yet see the callback's
+effects.
 
 ```dart
 final count = 0.obs;
@@ -91,18 +92,17 @@ final seen = <int>[];
 ever<int>(count, seen.add);
 
 count.value = 1;
+print(seen); // []
+await Future<void>.delayed(Duration.zero);
 print(seen); // [1]
 ```
 
+- Every distinct write is delivered, in order: writing `2` then `3` calls the
+  callback with `2`, then `3`.
 - Writing an equal value does not notify, so the callback does not run.
-- `rx.refresh()`, `rx.trigger(v)` and `rx.update(fn)` always notify, and fire
-  workers synchronously too.
-- Passing `onError` or `onDone` switches the worker to the value's **stream**,
-  which delivers asynchronously (in a later microtask), as `rx.listen(...)` and
-  `rx.stream` always do.
-
-Because callbacks run inside the write, keep them cheap and avoid writing back
-to the value they observe.
+- `rx.refresh()`, `rx.trigger(v)` and `rx.update(fn)` always notify and fire
+  workers the same way (asynchronously).
+- `rx.listen(...)` and `rx.stream` are asynchronous too.
 
 ## Debounce and throttle
 
