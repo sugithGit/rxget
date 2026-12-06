@@ -337,7 +337,7 @@ packages:
       path: "../../packages/rxget"
       relative: true
     source: path
-    version: "1.0.0"
+    version: "2.0.0"
   rxget_annotation:
     dependency: "direct main"
     description:
@@ -352,7 +352,7 @@ packages:
       path: "../../packages/rxget_generator"
       relative: true
     source: path
-    version: "1.0.2"
+    version: "1.0.3"
   shelf:
     dependency: transitive
     description:

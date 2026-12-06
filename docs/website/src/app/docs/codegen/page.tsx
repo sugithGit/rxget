@@ -27,7 +27,7 @@ export default function CodegenPage() {
 
 dev_dependencies:
   build_runner: ^2.15.0
-  rxget_generator: ^1.0.2`}</CodeBlock>
+  rxget_generator: ^1.0.3`}</CodeBlock>
 
       <CodeBlock language="bash">{`# one-off
 dart run build_runner build --delete-conflicting-outputs

@@ -11,7 +11,7 @@ dependencies:
 
 dev_dependencies:
   build_runner: ^2.4.0
-  rxget_generator: ^1.0.2
+  rxget_generator: ^1.0.3
 ```
 
 ## `@getxState`
