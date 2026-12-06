@@ -175,7 +175,7 @@ Obl(
 ```yaml
 dependencies:
 -  get: ^4.6.6
-+  rxget: ^1.0.0
++  rxget: ^2.0.0
 ```
 
 ```bash

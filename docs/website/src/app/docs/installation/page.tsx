@@ -20,7 +20,7 @@ export default function InstallationPage() {
       <p>Or by hand:</p>
 
       <CodeBlock language="yaml" title="pubspec.yaml">{`dependencies:
-  rxget: ^1.0.0`}</CodeBlock>
+  rxget: ^2.0.0`}</CodeBlock>
 
       <h2>Import</h2>
 
@@ -108,7 +108,7 @@ dev_dependencies:
 
       <CodeBlock language="yaml" title="pubspec.yaml">{`dependencies:
   flutter_hooks: ^0.21.3+1
-  hooks_rxget: ^0.0.2`}</CodeBlock>
+  hooks_rxget: ^0.0.3`}</CodeBlock>
 
       <h2>Verifying it works</h2>
 

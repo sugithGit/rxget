@@ -12,9 +12,9 @@ final controller = useGetIn(GetIn<CounterController>(() => CounterController()))
 
 ```yaml
 dependencies:
-  rxget: ^1.0.0
+  rxget: ^2.0.0
   flutter_hooks: ^0.21.3+1
-  hooks_rxget: ^0.0.2
+  hooks_rxget: ^0.0.3
 ```
 
 ## Usage

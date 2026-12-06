@@ -22,7 +22,7 @@ export default function CodegenPage() {
       <h2>Setup</h2>
 
       <CodeBlock language="yaml" title="pubspec.yaml">{`dependencies:
-  rxget: ^1.0.0
+  rxget: ^2.0.0
   rxget_annotation: ^0.0.2
 
 dev_dependencies:

@@ -6,7 +6,7 @@ with [`rxget_generator`](https://pub.dev/packages/rxget_generator) to generate
 
 ```yaml
 dependencies:
-  rxget: ^1.0.0
+  rxget: ^2.0.0
   rxget_annotation: ^0.0.2
 
 dev_dependencies:

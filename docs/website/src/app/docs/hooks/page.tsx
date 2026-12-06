@@ -22,9 +22,9 @@ export default function HooksPage() {
       <h2>Setup</h2>
 
       <CodeBlock language="yaml" title="pubspec.yaml">{`dependencies:
-  rxget: ^1.0.0
+  rxget: ^2.0.0
   flutter_hooks: ^0.21.3+1
-  hooks_rxget: ^0.0.2`}</CodeBlock>
+  hooks_rxget: ^0.0.3`}</CodeBlock>
 
       <h2>useGetIn</h2>
 

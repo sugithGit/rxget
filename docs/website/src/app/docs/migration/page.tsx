@@ -231,7 +231,7 @@ Text(AppLocalizations.of(context)!.hello);       // flutter_localizations, intl,
       <h2>Step 5 — switch the dependency</h2>
       <CodeBlock language="diff" title="pubspec.yaml">{`dependencies:
 -  get: ^4.6.6
-+  rxget: ^1.0.0`}</CodeBlock>
++  rxget: ^2.0.0`}</CodeBlock>
       <CodeBlock language="bash">{`# macOS (BSD sed). On Linux drop the '' after -i.
 grep -rl "package:get/get.dart" lib/ test/ \\
   | xargs sed -i '' "s|package:get/get.dart|package:rxget/rxget.dart|g"`}</CodeBlock>

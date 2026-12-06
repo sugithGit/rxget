@@ -45,7 +45,7 @@ depends on nothing but the Flutter SDK.
 
 ```yaml
 dependencies:
-  rxget: ^1.0.0
+  rxget: ^2.0.0
 ```
 
 ```dart

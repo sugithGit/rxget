@@ -1,4 +1,19 @@
-## Unreleased — correctness & performance
+## 2.0.0
+
+Correctness and performance release. Code written for 1.0.0 keeps working
+unchanged except for the breaking changes listed first; a backward-compatibility
+test suite (`test/compat/`) runs the 1.0.0 API against this version.
+
+### Breaking changes
+* **Removed `debounce`, `interval` and `Debouncer`.** Build the behaviour on
+  `ever` with a `Timer` (cancel the timer where you dispose the worker); see
+  `documentation/en_US/workers.md`.
+* `GetxController.onClose()` now disposes the controller's listeners, and
+  `update()` after close is a no-op. Code that called `update()` on a closed
+  controller and expected widgets to rebuild was relying on a leak.
+* Scoped (`GetInWidget`) controllers are reference-counted: the instance is
+  deleted when the *last* widget using it unmounts, not when the first one
+  that registered it does.
 
 ### Fixed
 * Writing to reactive state while Flutter is building (another widget's
@@ -21,7 +36,7 @@
 * `GetInWidget` leaked its dependencies when its parent rebuilt: `dispose` read
   the *new* `GetIn` objects (which never registered anything) and deleted
   nothing. It now disposes exactly what it registered, in reverse order.
-* After a worker (`ever`, `once`, `debounce`, `interval`) or any `listen`
+* After a worker (`ever`, `once`) or any `listen`
   subscription was cancelled, later `listen`/`ever` calls on the same variable
   never received events. The stream bridge is now re-attached on every new
   subscriber.
@@ -86,25 +101,6 @@
   ignored.
 * "Not registered" lookups from `isPrepared` no longer log as errors.
 
-### Deprecated / removed
-* **Removed `debounce`, `interval` and `Debouncer`.** Build the behaviour on
-  `ever` with a `Timer` if needed (cancel the timer where you dispose the
-  worker).
-* `clearRouteBindings` on `reset`/`resetInstance` (no effect), the `key:`
-  string parameter on `delete`/`reload`.
-* Removed the internal `firstRebuild`/`sentToStream` fields from Rx types.
-
-## 1.0.0
-
-* Release of the rxget package with the public API and dependency metadata aligned for pub.dev publication.
-* Includes the updated state management API, DI lifecycle fixes, and generator-compatible package setup.
-
-## Unreleased
-
-* Improved: the "used after close" error on a reactive variable now names the variable, the line it was declared on and the line that closed it, instead of only reporting `A RxInt was used after being disposed`. No new errors are thrown — only the existing ones say more.
-* Added: `RxLifecycleDebug` to control that debug-only tracking — `captureStackTraces` (on by default in debug builds) and `stackFrameCount`.
-* Added: `debugLabel` on reactive objects, for naming a variable in those error messages.
-
 ### Documentation
 
 * Rewrote the README and the guides in `documentation/en_US` for the current
@@ -114,6 +110,21 @@
   agents). The old guides described GetX APIs that rxget does not have.
 * Fixed the example controller, which built a new state object on every
   `state` access.
+
+### Deprecated
+* `clearRouteBindings` on `reset`/`resetInstance` (it never had an effect).
+* The `key:` string parameter on `delete`/`reload` (still works; use the type
+  argument and `tag`).
+* Removed the internal `firstRebuild`/`sentToStream` fields from Rx types.
+
+## 1.0.0
+
+* Release of the rxget package with the public API and dependency metadata aligned for pub.dev publication.
+* Includes the updated state management API, DI lifecycle fixes, and generator-compatible package setup.
+
+* Improved: the "used after close" error on a reactive variable now names the variable, the line it was declared on and the line that closed it, instead of only reporting `A RxInt was used after being disposed`. No new errors are thrown — only the existing ones say more.
+* Added: `RxLifecycleDebug` to control that debug-only tracking — `captureStackTraces` (on by default in debug builds) and `stackFrameCount`.
+* Added: `debugLabel` on reactive objects, for naming a variable in those error messages.
 
 ### Removed
 

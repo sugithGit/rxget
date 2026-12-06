@@ -82,7 +82,7 @@ Read more: [philosophy.md](documentation/en_US/philosophy.md).
 
 ```yaml
 dependencies:
-  rxget: ^1.0.0
+  rxget: ^2.0.0
 ```
 
 Requires Dart ≥ 3.9 and Flutter ≥ 3.22.
