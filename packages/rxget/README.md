@@ -15,17 +15,17 @@ private state per controller, widget-scoped dependency lifetimes, and tooling
 nothing but the Flutter SDK.
 
 ```dart
-class _CounterState extends GetxState {
-  final _count = 0.obs;
-  int get count => _count.value;
+part 'counter_controller.g.dart';
 
-  @override
-  void onClose() => _count.close();
+@getxState                       // schema: rxget_generator writes _CounterState
+class CounterState {
+  CounterState({this.count = 0});
+  int count;
 }
 
 class CounterController extends GetxController<_CounterState> {
   @override
-  final state = _CounterState();
+  final state = _CounterState(); // generated: private Rx fields + onClose()
 
   void increment() => state._count.value++;
 }
@@ -34,12 +34,19 @@ class CounterController extends GetxController<_CounterState> {
 Obx(() => Text('${Get.find<CounterController>().state.count}'));
 ```
 
+> **Use rxget with its code generator and lint plugin.** rxget's ownership
+> model only prevents GetX's memory leaks if every `Rx` is closed. Without the
+> generator and the analyzer plugin nothing stops you from writing an `Rx` the
+> state forgets to close — the same leak you get in GetX. See
+> [Recommended setup](#recommended-setup-generator--lints).
+
 ---
 
 ## Contents
 
 - [Philosophy](#philosophy)
 - [Install](#install)
+- [Recommended setup: generator + lints](#recommended-setup-generator--lints)
 - [The three-layer rule](#the-three-layer-rule)
 - [A complete app](#a-complete-app)
 - [GetxState](#getxstate)
@@ -50,7 +57,6 @@ Obx(() => Text('${Get.find<CounterController>().state.count}'));
 - [Dependency injection](#dependency-injection)
 - [Lifecycle](#lifecycle)
 - [Testing](#testing)
-- [Code generation and lints](#code-generation-and-lints)
 - [Performance](#performance)
 - [Migrating from GetX](#migrating-from-getx)
 - [For AI coding agents](#for-ai-coding-agents)
@@ -64,15 +70,18 @@ Obx(() => Text('${Get.find<CounterController>().state.count}'));
    one controller. The controller is the only writer.
 2. **Reactivity is an implementation detail.** Views read plain getters
    (`state.count`), never `Rx` objects.
-3. **Disposal is structural.** `GetxState.onClose()` is abstract and the
-   controller calls it for you. `GetInWidget` deletes what it registered.
+3. **Disposal is structural.** The controller calls `GetxState.onClose()` for
+   you, the generator writes that `onClose()` so it closes every `Rx`, and
+   `GetInWidget` deletes what it registered.
 4. **Lifetime follows the widget tree**, not routes.
 5. **A library, not a framework.** Bring your own router, HTTP client and i18n.
 6. **Rules are enforced by tooling** — an assertion, three lint rules and a
    generator.
 7. **Don't hand-write what can be generated.** State classes come from a
-   `@getxState` schema via `rxget_generator`, for developers and agents alike;
-   hand-written state is reserved for what the generator cannot express.
+   `@getxState` schema via `rxget_generator`, for developers and agents alike.
+   A hand-written `onClose()` can silently miss an `Rx`; a generated one
+   cannot. Hand-written state is reserved for what the generator cannot
+   express.
 8. **Errors point at your code.** "Used after close" errors name where the value
    was declared and where it was closed.
 
@@ -83,21 +92,110 @@ Read more: [philosophy.md](documentation/en_US/philosophy.md).
 ```yaml
 dependencies:
   rxget: ^2.0.0
+  rxget_annotation: ^0.0.2
+
+dev_dependencies:
+  build_runner: ^2.17.1
+  rxget_generator: ^1.0.3
 ```
 
-Requires Dart ≥ 3.9 and Flutter ≥ 3.22.
+Requires Dart ≥ 3.9 and Flutter ≥ 3.22 (the lint plugin needs Dart ≥ 3.10).
 
 ```dart
 import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart';
 ```
 
-Optional companions:
+| Package | Purpose | |
+| ------- | ------- | - |
+| [`rxget`](https://pub.dev/packages/rxget) | The library | required |
+| [`rxget_annotation`](https://pub.dev/packages/rxget_annotation) + [`rxget_generator`](https://pub.dev/packages/rxget_generator) | Generate `GetxState` classes from a schema | **recommended** |
+| `rxget_lint` (in the [repo](https://github.com/sugithGit/rxget/tree/master/packages/rxget_lint)) | Analyzer plugin enforcing the ownership rules | **recommended** |
+| [`hooks_rxget`](https://pub.dev/packages/hooks_rxget) | `useGetIn` for `flutter_hooks` | optional |
 
-| Package | Purpose |
-| ------- | ------- |
-| [`rxget_annotation`](https://pub.dev/packages/rxget_annotation) + [`rxget_generator`](https://pub.dev/packages/rxget_generator) | Generate `GetxState` classes from a schema |
-| `rxget_lint` (in the [repo](https://github.com/sugithGit/rxget/tree/master/packages/rxget_lint)) | Analyzer plugin enforcing the rules |
-| [`hooks_rxget`](https://pub.dev/packages/hooks_rxget) | `useGetIn` for `flutter_hooks` |
+## Recommended setup: generator + lints
+
+rxget fixes GetX's memory problems by giving every `Rx` an owner — a private
+`GetxState` — and closing that state when the controller closes. That only
+works if **every** `Rx` is (1) declared inside a `GetxState` and (2) closed in
+its `onClose()`. The library alone cannot check either:
+
+| Mistake | Library alone | + lint plugin | + generator |
+| ------- | ------------- | ------------- | ----------- |
+| `Rx` field on a controller, service or widget, owned by nobody | compiles, leaks | **warning** (`avoid_rx_outside_getx_state`) | — |
+| Public `Rx` field a view can write | compiles | **warning** (`avoid_public_rx_declaration`) | never generated |
+| Public state class a view can construct | debug assert at runtime | **warning** (`getx_state_must_be_private`) | always private |
+| `Rx` added to a state but not closed in `onClose()` | compiles, leaks | not detected | **impossible** — `onClose()` is generated from the field list |
+
+`onClose()` being abstract only forces the method to exist; nothing checks what
+it closes. A hand-written state that misses one `Rx` leaks it exactly like a
+GetX controller does. So:
+
+1. **Generate every state.** Write a `@getxState` schema, run
+   `dart run build_runner build -d` (or `watch -d`), and never edit `*.g.dart`.
+   Do not hand-write `GetxState` classes, their getters or their `onClose()`.
+2. **Turn on the lint plugin** so `Rx` fields outside a state, public `Rx`
+   fields and public state classes are flagged in the editor and in CI:
+
+   ```yaml
+   # analysis_options.yaml
+   plugins:
+     rxget_lint:
+       path: /absolute/path/to/rxget/packages/rxget_lint  # not on pub.dev yet
+   ```
+
+3. **Hand-write only what the generator cannot express** (a custom `Rx`
+   subtype, a `debugLabel`), with a comment saying why — and close every `Rx`
+   you declare in that state's `onClose()`.
+
+Schema → generated state:
+
+```dart
+// counter_controller.dart
+import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart';
+
+part 'counter_controller.g.dart';
+
+@getxState
+class CounterState {
+  CounterState({this.count = 0, this.isEditing = false});
+  int count;          // → final Rx<int> _count      + getter/setter, closed
+  String? avatar;     // → final Rxn<String> _avatar + getter/setter, closed
+  @update
+  bool isEditing;     // → plain field (shown with GetBuilder + update())
+}
+
+class CounterController extends GetxController<_CounterState> {
+  @override
+  final state = _CounterState();
+  void increment() => state._count.value++;
+}
+```
+
+```dart
+// counter_controller.g.dart — GENERATED, DO NOT EDIT
+class _CounterState extends GetxState {
+  // … private Rx fields, public getters and setters …
+  @override
+  void onClose() {
+    _count.close();
+    _avatar.close();
+  }
+}
+```
+
+Derived values go in an `extension` on the generated class:
+
+```dart
+extension CounterStateX on _CounterState {
+  bool get isEmpty => count == 0;
+}
+```
+
+Full schema rules: [rxget_generator](https://pub.dev/packages/rxget_generator).
+Rules and quick fixes:
+[rxget_lint](https://github.com/sugithGit/rxget/tree/master/packages/rxget_lint).
 
 ## The three-layer rule
 
@@ -113,15 +211,17 @@ controller can write `state._x` while views cannot.
 ## A complete app
 
 ```dart
+// lib/main.dart
 import 'package:flutter/material.dart';
 import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart';
 
-class _CounterState extends GetxState {
-  final _count = 0.obs;
-  int get count => _count.value;
+part 'main.g.dart'; // dart run build_runner build -d
 
-  @override
-  void onClose() => _count.close();
+@getxState
+class CounterState {
+  CounterState({this.count = 0});
+  int count;
 }
 
 class CounterController extends GetxController<_CounterState> {
@@ -162,10 +262,14 @@ class CounterView extends StatelessWidget {
 }
 ```
 
-When `CounterPage` leaves the tree, the controller's `onClose()` runs and
-`_count` is closed.
+When `CounterPage` leaves the tree, the controller's `onClose()` runs, which
+calls the generated `_CounterState.onClose()` and closes `_count`.
 
 ## GetxState
+
+Generate it (see [Recommended setup](#recommended-setup-generator--lints)).
+This is the shape the generator produces, and what a hand-written state must
+look like in the rare case you need one:
 
 ```dart
 class _ProfileState extends GetxState {
@@ -188,7 +292,9 @@ class _ProfileState extends GetxState {
 ```
 
 - Private class, private `final` `Rx` fields, public getters.
-- `onClose()` is abstract: close every `Rx` the state declares.
+- `onClose()` must close **every** `Rx` the state declares. The compiler only
+  checks that the method exists, not what it closes — which is why states are
+  generated.
 
 ## GetxController
 
@@ -392,28 +498,6 @@ one `await tester.pump()` shows `Obx`/`GetBuilder` changes; `onReady()` needs a
 frame. Full guide:
 [testing.md](documentation/en_US/testing.md).
 
-## Code generation and lints
-
-**Generating state is the default, not an option.** Write a schema, run
-`dart run build_runner build -d`, and never edit `*.g.dart`. Derived values go
-in an `extension` on the generated class.
-
-```dart
-part 'counter_controller.g.dart';
-
-@getxState
-class CounterState {
-  CounterState({this.count = 0, this.isEditing = false});
-  int count;          // → Rx<int> _count + getter/setter
-  @update
-  bool isEditing;     // → plain field
-}
-// generated: class _CounterState extends GetxState { … onClose() { _count.close(); } }
-```
-
-See [rxget_generator](https://pub.dev/packages/rxget_generator) and
-[rxget_lint](https://github.com/sugithGit/rxget/tree/master/packages/rxget_lint).
-
 ## Performance
 
 Measured in one release-mode Flutter app running the same scenarios on every
@@ -478,8 +562,11 @@ Step-by-step guide with an API mapping table:
 
 ## For AI coding agents
 
-If you are an agent writing rxget code: every `Rx` is a private `final` field of
-a private `GetxState`, closed in its `onClose()`; controllers are
+If you are an agent writing rxget code: **generate every state** from a
+`@getxState` schema with `rxget_generator` — never hand-write a `GetxState` or
+its `onClose()`, never edit `*.g.dart`, and add the generator (and ask for the
+`rxget_lint` plugin) if the project lacks them. Every `Rx` is a private `final`
+field of a private `GetxState`, closed in its `onClose()`; controllers are
 `GetxController<_State>` with `final state = _State();`; only controllers write;
 views read getters inside `Obx`; screens get controllers from `GetInWidget`;
 GetX routing/dialog/`GetView`/`StateMixin`/`Bindings` APIs do not exist.

@@ -20,7 +20,10 @@ depends on nothing but the Flutter SDK.
   last of them goes away.
 - **Lifetimes follow the widget tree**, so they work with any router.
 - **The rules are enforced** by a runtime assertion, lint rules and a code
-  generator — not by a style guide.
+  generator — not by a style guide. Use the generator and the lint plugin:
+  without them nothing checks that every `Rx` is closed, and a forgotten
+  `close()` leaks just as it does in GetX
+  ([why](packages/rxget/README.md#recommended-setup-generator--lints)).
 - **Familiar.** `.obs`, `Obx`, `GetBuilder`, `Get.put`/`Get.find`, workers and
   `onInit`/`onClose` work as they do in GetX.
 - **Measured, not claimed.** In a release-mode comparison against GetX, Bloc,
@@ -46,19 +49,26 @@ depends on nothing but the Flutter SDK.
 ```yaml
 dependencies:
   rxget: ^2.0.0
+  rxget_annotation: ^0.0.2
+
+dev_dependencies:
+  build_runner: ^2.17.1
+  rxget_generator: ^1.0.3
 ```
 
 ```dart
 import 'package:flutter/material.dart';
 import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart';
 
-// 1. State: private, owns its reactive values, closes them.
-class _CounterState extends GetxState {
-  final _count = 0.obs;
-  int get count => _count.value;
+part 'main.g.dart'; // dart run build_runner build -d
 
-  @override
-  void onClose() => _count.close();
+// 1. State: a schema. The generator writes the private _CounterState with a
+//    private Rx, a getter, and an onClose() that closes it.
+@getxState
+class CounterState {
+  CounterState({this.count = 0});
+  int count;
 }
 
 // 2. Controller: the only writer.

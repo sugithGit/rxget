@@ -19,6 +19,19 @@ export default function CodegenPage() {
         schema class.
       </p>
 
+      <Callout variant="warning" title="Generate every state — this is how rxget prevents leaks">
+        <p>
+          The compiler checks that <code>onClose()</code> exists, not that it
+          closes every <code>Rx</code>, and no lint rule checks its body. A
+          hand-written state that forgets one field leaks it the same way a
+          GetX controller does. A generated <code>onClose()</code> is rebuilt
+          from the field list on every run, so adding a field can never leave
+          it unclosed. Use the generator for every state, together with the{" "}
+          <a href="/docs/lint">lint plugin</a>, and hand-write a{" "}
+          <code>GetxState</code> only for what the generator cannot express.
+        </p>
+      </Callout>
+
       <h2>Setup</h2>
 
       <CodeBlock language="yaml" title="pubspec.yaml">{`dependencies:
@@ -26,7 +39,7 @@ export default function CodegenPage() {
   rxget_annotation: ^0.0.2
 
 dev_dependencies:
-  build_runner: ^2.15.0
+  build_runner: ^2.17.1
   rxget_generator: ^1.0.3`}</CodeBlock>
 
       <CodeBlock language="bash">{`# one-off

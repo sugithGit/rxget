@@ -220,6 +220,13 @@ Get.put(CartController());`}</CodeBlock>
           setters, and <code>onClose()</code>. Nothing in that list can then be
           forgotten.
         </p>
+        <p>
+          This matters more than it looks. <code>onClose()</code> being abstract
+          only forces the method to exist; the compiler and the lint rules do
+          not check that it closes every <code>Rx</code>. Without the generator
+          (and the lint plugin for <code>Rx</code> fields outside a state),
+          rxget lets you write the same leak GetX does.
+        </p>
         <CodeBlock>{`// Write this…
 @getxState
 class CartState {

@@ -60,6 +60,33 @@ write `state._count` while a view file cannot.
 > this section (see [the generator](../../../rxget_generator/README.md)). The
 > hand-written form below is what the generator emits. Read it to understand the
 > model, and write it yourself only for what the generator cannot express.
+>
+> **Why:** rxget avoids GetX's leaks only if every `Rx` is closed. The compiler
+> checks that `onClose()` exists, not what it closes, and no lint rule checks
+> its body — so a hand-written state that misses one field leaks it exactly as
+> GetX would. A generated `onClose()` is derived from the field list and cannot
+> miss one. Pair the generator with the `rxget_lint` plugin, which flags `Rx`
+> fields declared outside a `GetxState`.
+
+The schema you write:
+
+```dart
+@getxState
+class ProfileState {
+  ProfileState({this.name = '', this.age = 0, this.isEditing = false});
+  String name;        // → final Rx<String> _name   + getter/setter, closed
+  int age;            // → final Rx<int> _age       + getter/setter, closed
+  String? avatarUrl;  // → final Rxn<String> _avatarUrl,              closed
+  @update
+  bool isEditing;     // → plain field
+}
+```
+
+`List`, `Map` and `Set` fields become `RxList`/`RxMap`/`RxSet`. A `const`
+default (`this.tags = const []`) makes the collection unmodifiable, so replace
+it rather than mutate it — see the generator's notes.
+
+A `GetxState` — generated or, for an exception, hand-written — has this shape:
 
 ```dart
 abstract class GetxState {
@@ -100,9 +127,10 @@ class _ProfileState extends GetxState {
 A state class with nothing to close still implements `onClose()` with an empty
 body — the emptiness is then a decision, not an oversight.
 
-> Writing this by hand is optional. [`rxget_generator`](../../../rxget_generator/README.md)
-> produces the private class, getters, setters and `onClose()` from a plain
-> schema class.
+> Don't write this by hand. [`rxget_generator`](../../../rxget_generator/README.md)
+> produces the private class, getters, setters and `onClose()` from the schema,
+> and regenerates `onClose()` whenever you add a field. A hand-written state is
+> only for what the generator cannot express, with a comment saying why.
 
 ## GetxController
 

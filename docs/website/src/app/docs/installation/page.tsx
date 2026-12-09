@@ -5,7 +5,7 @@ import { PageNav } from "@/components/docs/PageNav";
 export const metadata = {
   title: "Installation — rxget",
   description:
-    "Installing rxget and its optional companion packages: the generator, the lint plugin and the hooks bridge.",
+    "Installing rxget with its recommended code generator and lint plugin, plus the optional hooks bridge.",
 };
 
 export default function InstallationPage() {
@@ -13,18 +13,57 @@ export default function InstallationPage() {
     <>
       <h1>Installation</h1>
 
-      <h2>The core package</h2>
+      <p className="lead">
+        Install rxget together with its code generator and lint plugin. The
+        library on its own lets you repeat GetX&apos;s memory leaks; the
+        tooling is what prevents them.
+      </p>
 
-      <CodeBlock language="bash">{`flutter pub add rxget`}</CodeBlock>
-
-      <p>Or by hand:</p>
+      <h2>Packages</h2>
 
       <CodeBlock language="yaml" title="pubspec.yaml">{`dependencies:
-  rxget: ^2.0.0`}</CodeBlock>
+  rxget: ^2.0.0
+  rxget_annotation: ^0.0.2
+
+dev_dependencies:
+  build_runner: ^2.17.1
+  rxget_generator: ^1.0.3`}</CodeBlock>
+
+      <CodeBlock language="yaml" title="analysis_options.yaml">{`plugins:
+  rxget_lint:
+    path: /absolute/path/to/rxget/packages/rxget_lint  # not on pub.dev yet`}</CodeBlock>
+
+      <CodeBlock language="bash">{`dart run build_runner build --delete-conflicting-outputs`}</CodeBlock>
+
+      <Callout variant="warning" title="Why the generator and lints are not optional">
+        <p>
+          rxget avoids GetX&apos;s leaks by giving every <code>Rx</code> an
+          owner — a private <code>GetxState</code> — and closing it when the
+          controller closes. That only works if every <code>Rx</code> is
+          declared in a state <em>and</em> closed in its{" "}
+          <code>onClose()</code>. The compiler checks that{" "}
+          <code>onClose()</code> exists, not what it closes, and no lint rule
+          checks its body. A hand-written state that misses one field leaks it
+          exactly as GetX would.
+        </p>
+        <ul>
+          <li>
+            <strong>The generator</strong> builds <code>onClose()</code> from
+            the field list, so it cannot miss one. Generate every state; never
+            hand-write a <code>GetxState</code> or edit <code>*.g.dart</code>.
+          </li>
+          <li>
+            <strong>The lint plugin</strong> flags <code>Rx</code> fields
+            declared outside a <code>GetxState</code> (owned by nobody, never
+            closed), public <code>Rx</code> fields and public state classes.
+          </li>
+        </ul>
+      </Callout>
 
       <h2>Import</h2>
 
-      <CodeBlock>{`import 'package:rxget/rxget.dart';`}</CodeBlock>
+      <CodeBlock>{`import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart'; // in files with a @getxState schema`}</CodeBlock>
 
       <p>
         One import covers everything — reactive types, widgets, dependency
@@ -62,12 +101,9 @@ export default function InstallationPage() {
         </table>
       </div>
 
-      <h2>Optional packages</h2>
-      <p>
-        None of these are required. Add them when you want what they do.
-      </p>
+      <h2>Companion packages</h2>
 
-      <h3>Code generation</h3>
+      <h3>Code generation (recommended)</h3>
       <p>
         Writes the private state class, its getters and <code>onClose()</code>{" "}
         from a schema. See <a href="/docs/codegen">Code Generation</a>.
@@ -77,12 +113,12 @@ export default function InstallationPage() {
   rxget_annotation: ^0.0.2
 
 dev_dependencies:
-  build_runner: ^2.15.0
+  build_runner: ^2.17.1
   rxget_generator: ^1.0.3`}</CodeBlock>
 
       <CodeBlock language="bash">{`dart run build_runner build --delete-conflicting-outputs`}</CodeBlock>
 
-      <h3>Lint rules</h3>
+      <h3>Lint rules (recommended)</h3>
       <p>
         Enforces the architecture rules in the editor and in{" "}
         <code>flutter analyze</code>. It needs Dart 3.10+ and is not on pub.dev
@@ -100,7 +136,7 @@ dev_dependencies:
         <em>Dart: Restart Analysis Server</em>.
       </p>
 
-      <h3>Hooks</h3>
+      <h3>Hooks (optional)</h3>
       <p>
         For codebases already using <code>flutter_hooks</code>. See{" "}
         <a href="/docs/hooks">Hooks</a>.
@@ -114,14 +150,14 @@ dev_dependencies:
 
       <CodeBlock title="lib/main.dart">{`import 'package:flutter/material.dart';
 import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart';
 
-class _CounterState extends GetxState {
-  final _count = 0.obs;
+part 'main.g.dart'; // dart run build_runner build -d
 
-  int get count => _count.value;
-
-  @override
-  void onClose() => _count.close();
+@getxState
+class CounterState {
+  CounterState({this.count = 0});
+  int count;
 }
 
 class CounterController extends GetxController<_CounterState> {

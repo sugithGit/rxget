@@ -60,7 +60,11 @@ that change unless intended.
    `GetxState`, its getters or `onClose()`, never edit `*.g.dart`. Hand-write
    only what the generator cannot express (custom `Rx` subtype, `debugLabel`),
    with a comment saying why. Derived values go in an `extension` on the
-   generated `_XState`.
+   generated `_XState`. Why: nothing but the generator guarantees `onClose()`
+   closes every `Rx` (the compiler only checks it exists; no lint checks its
+   body), and one missed `Rx` is the same leak as in GetX. If the project lacks
+   `rxget_annotation` / `rxget_generator` / `build_runner`, add them; if
+   `analysis_options.yaml` lacks the `rxget_lint` plugin, ask the user to add it.
 1. Every `Rx`/`.obs` is a private `final` field of a private class extending
    `GetxState`, closed in that state's `onClose()`.
 2. Controllers are `GetxController<_XState>` with `@override final state = _XState();`

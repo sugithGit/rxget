@@ -121,6 +121,17 @@ GetInWidget for scoping, no GetX routing/snackbar/GetView APIs.`}</CodeBlock>
           below describe what the generator guarantees, and still apply when
           you hand-write.
         </p>
+        <p>
+          <strong>Why it is rule 0:</strong> rxget prevents GetX&apos;s leaks
+          only if every <code>Rx</code> is closed. The compiler checks that{" "}
+          <code>onClose()</code> exists, not what it closes, and no lint rule
+          checks its body — so a hand-written state that misses one field leaks
+          it exactly as GetX would. A generated <code>onClose()</code> cannot
+          miss one. Also check that <code>analysis_options.yaml</code> enables
+          the <code>rxget_lint</code> plugin, which flags <code>Rx</code> fields
+          outside a <code>GetxState</code>; if it does not, ask the user to add
+          it (it needs a path to their rxget checkout).
+        </p>
       </Rule>
       <Rule n={1} title="Every reactive variable lives in a private GetxState">
         <p>

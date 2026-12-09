@@ -45,6 +45,31 @@ Humans: this is also the shortest complete summary of the rules.
    cannot produce (a custom `Rx` subtype, a `debugLabel`), with a comment
    saying why. Rules 1–6 describe what the generator guarantees and still
    apply to any hand-written exception.
+
+   **Why this is rule 0:** rxget prevents GetX's memory leaks only if every
+   `Rx` is closed. `GetxState.onClose()` is abstract, so the compiler checks
+   that it *exists* — not that it closes every field — and no lint rule checks
+   that either. A hand-written state that misses one `Rx` leaks it exactly like
+   a GetX controller. A generated `onClose()` is built from the field list and
+   cannot miss one.
+
+   **Make sure the tooling is on.** If `pubspec.yaml` lacks
+   `rxget_annotation` (dependency) or `rxget_generator` + `build_runner`
+   (dev dependencies), add them:
+
+   ```yaml
+   dependencies:
+     rxget_annotation: ^0.0.2
+   dev_dependencies:
+     build_runner: ^2.17.1
+     rxget_generator: ^1.0.3
+   ```
+
+   If `analysis_options.yaml` has no `plugins: rxget_lint:` entry, tell the
+   user to add it (it needs a path to their rxget checkout; it is not on
+   pub.dev yet). Without it, `Rx` fields outside a `GetxState` — the other
+   way to leak — are not reported.
+
 1. **Every reactive value (`.obs`, `Rx…`) is a private, `final` field of a
    private class that `extends GetxState`.** Never in a controller, widget,
    service, or at top level.
@@ -446,7 +471,8 @@ Do not generate any of these:
 | `class CounterState extends GetxState` (public) | Assertion + `getx_state_must_be_private` | Rename to `_CounterState` |
 | `final count = 0.obs;` inside a state | `avoid_public_rx_declaration`; views can write it | `final _count = 0.obs; int get count => _count.value;` |
 | `_CounterState get state => _CounterState();` | New state on every access: writes vanish, UI never updates, wrong object closed | `@override final state = _CounterState();` |
-| `onClose()` forgets a field | Leak; listeners never released | Close every `Rx`; or use the generator |
+| Hand-writing a `GetxState` | Nothing checks that `onClose()` closes every `Rx`; the first missed field leaks, as in GetX | `@getxState` schema + `build_runner` |
+| `onClose()` forgets a field | Leak; listeners never released | Generate the state (or, for an exception, close every `Rx`) |
 | Overriding `onClose` without `super.onClose()` | State is never closed | Call `super.onClose()` last |
 | `Obx(() => Text(c.state.isEditing.toString()))` where `isEditing` is plain | No reactive read → `ObxError` / never updates | Make it `Rx`, or use `GetBuilder` + `update()` |
 | `final n = c.state.count; Obx(() => Text('$n'))` | Read outside the builder → `ObxError` | Read inside: `Obx(() => Text('${c.state.count}'))` |
@@ -470,9 +496,9 @@ Do not generate any of these:
 Run these after every change and fix everything they report:
 
 ```bash
-dart run build_runner build --delete-conflicting-outputs   # if the project uses rxget_generator
+dart run build_runner build --delete-conflicting-outputs   # regenerate every *.g.dart
 dart format .
-flutter analyze        # includes rxget_lint if the plugin is configured
+flutter analyze        # includes rxget_lint once the plugin is configured (rule 0)
 flutter test
 ```
 
@@ -489,6 +515,8 @@ Do not silence these with `// ignore:` unless the user asks.
 ## Checklist before you finish
 
 - [ ] Only `package:rxget/rxget.dart` imported; no removed GetX APIs.
+- [ ] Every state is generated from a `@getxState` schema; `*.g.dart` regenerated, not edited.
+- [ ] Any hand-written state has a comment saying why, and closes every `Rx` it declares.
 - [ ] Each controller: `GetxController<_XState>` + `@override final state = _XState();`.
 - [ ] Each `Rx`: `final`, private, inside a private `GetxState`, closed in its `onClose()`.
 - [ ] Views read getters only; all writes are controller methods.

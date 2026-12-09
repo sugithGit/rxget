@@ -20,12 +20,28 @@ export default function CounterAppPage() {
       <h2>Step 1 — the state</h2>
       <p>
         State lives in a <code>GetxState</code> subclass. It must be private,
-        its reactive fields must be private, and it must say what it closes.
+        its reactive fields must be private, and it must close every one of
+        them. You don&apos;t write it — you describe it with a schema and{" "}
+        <a href="/docs/codegen">rxget_generator</a> writes it (set up in{" "}
+        <a href="/docs/installation">Installation</a>):
       </p>
 
       <CodeBlock title="lib/counter_controller.dart">{`import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart';
 
-class _CounterState extends GetxState {
+part 'counter_controller.g.dart';
+
+@getxState
+class CounterState {
+  CounterState({this.count = 0});
+  int count;
+}`}</CodeBlock>
+
+      <CodeBlock language="bash">{`dart run build_runner build --delete-conflicting-outputs`}</CodeBlock>
+
+      <p>That generates the private state class — shown simplified here:</p>
+
+      <CodeBlock title="lib/counter_controller.g.dart (generated — do not edit)">{`class _CounterState extends GetxState {
   final _count = 0.obs;
 
   // The view reads a plain int — it never sees the Rx.
@@ -154,11 +170,13 @@ class CounterApp extends StatelessWidget {
         </p>
       </Callout>
 
-      <h2>The same thing with the generator</h2>
+      <h2>Growing the state</h2>
       <p>
-        For a two-field state the handwritten version is fine. As states grow,
-        the <a href="/docs/codegen">generator</a> removes the repetition and
-        keeps <code>onClose()</code> in step with the fields.
+        Add fields to the schema and rerun <code>build_runner</code>;{" "}
+        <code>onClose()</code> is regenerated to close every reactive one. This
+        is why states are generated rather than hand-written: a hand-written{" "}
+        <code>onClose()</code> that misses a new field compiles fine and leaks
+        it, exactly as in GetX.
       </p>
 
       <CodeBlock title="lib/counter_controller.dart">{`import 'package:rxget/rxget.dart';

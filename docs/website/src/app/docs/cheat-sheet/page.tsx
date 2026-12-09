@@ -14,14 +14,14 @@ export default function CheatSheetPage() {
 
       <h2>A controller</h2>
 
-      <CodeBlock>{`class _CounterState extends GetxState {
-  final _count = 0.obs;
-  bool isEditing = false;           // plain field, use update()
+      <CodeBlock>{`part 'counter_controller.g.dart';   // dart run build_runner build -d
 
-  int get count => _count.value;
-
-  @override
-  void onClose() => _count.close();
+@getxState                          // generates _CounterState + its onClose()
+class CounterState {
+  CounterState({this.count = 0, this.isEditing = false});
+  int count;                        // → private Rx<int>, closed for you
+  @update
+  bool isEditing;                   // plain field, use update()
 }
 
 class CounterController extends GetxController<_CounterState> {

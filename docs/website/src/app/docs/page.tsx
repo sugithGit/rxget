@@ -27,13 +27,12 @@ export default function DocsIntroductionPage() {
 
       <h2>What it looks like</h2>
 
-      <CodeBlock title="counter_controller.dart">{`class _CounterState extends GetxState {
-  final _count = 0.obs;
+      <CodeBlock title="counter_controller.dart">{`part 'counter_controller.g.dart';
 
-  int get count => _count.value;
-
-  @override
-  void onClose() => _count.close();
+@getxState // rxget_generator writes _CounterState: private Rx, getter, onClose()
+class CounterState {
+  CounterState({this.count = 0});
+  int count;
 }
 
 class CounterController extends GetxController<_CounterState> {
@@ -60,14 +59,14 @@ class CounterController extends GetxController<_CounterState> {
 
       <CodeBlock title="main.dart">{`import 'package:flutter/material.dart';
 import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart';
 
-class _CounterState extends GetxState {
-  final _count = 0.obs;
+part 'main.g.dart'; // dart run build_runner build -d
 
-  int get count => _count.value;
-
-  @override
-  void onClose() => _count.close();
+@getxState // rxget_generator writes _CounterState: private Rx, getter, onClose()
+class CounterState {
+  CounterState({this.count = 0});
+  int count;
 }
 
 class CounterController extends GetxController<_CounterState> {
@@ -125,11 +124,11 @@ class CounterView extends StatelessWidget {
           },
           {
             t: "Disposal is structural",
-            d: "GetxState.onClose() is abstract, and the controller calls it for you. A state class that disposes nothing is a deliberate statement, not an oversight.",
+            d: "The controller calls GetxState.onClose() for you, and the generator writes that onClose() from the field list, so no Rx is ever left unclosed.",
           },
           {
             t: "Rules are enforced by tooling",
-            d: "An assertion, three lint rules and a code generator, rather than a paragraph in a style guide.",
+            d: "An assertion, three lint rules and a code generator, rather than a paragraph in a style guide. Use the generator and the lints: without them, a forgotten close() leaks just as it does in GetX.",
           },
         ].map((x) => (
           <div key={x.t} className="rounded-lg border border-border p-4">

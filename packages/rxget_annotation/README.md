@@ -10,7 +10,7 @@ dependencies:
   rxget_annotation: ^0.0.2
 
 dev_dependencies:
-  build_runner: ^2.4.0
+  build_runner: ^2.17.1
   rxget_generator: ^1.0.3
 ```
 
