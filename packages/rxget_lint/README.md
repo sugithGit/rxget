@@ -41,7 +41,9 @@ again after any change to the `plugins:` section. The rules also run in
 > Classes extending GetxState must be private (prefixed with "_"). State classes
 > should only be accessible within the controller file.
 
-Checks every class whose superclass chain includes rxget's `GetxState`.
+Checks every class whose `extends` chain reaches rxget's `GetxState`
+(`implements GetxState` does not count, nor does a class of your own named
+`GetxState`).
 
 ```dart
 // BAD
@@ -64,19 +66,22 @@ bypasses the controller. `GetxController` also asserts this at runtime; the lint
 catches it before you run.
 
 **Quick fix:** *Make GetxState class private by adding "_" prefix* — renames
-the declaration. Update references in the same library (the controller's type
-argument) if your IDE does not.
+the class and every reference to it in the same library, part files included
+(for example the controller's `GetxController<…>` type argument).
 
 ### avoid_public_rx_declaration
 
 > Rx variables must be declared as private (prefixed with "_") inside GetxState.
 > Exposing Rx fields publicly breaks reactive state encapsulation.
 
-Checks non-static fields of `GetxState` subclasses whose type (declared or
-inferred) is an rxget reactive type — `Rx`, `Rxn`, `RxInt`, `RxnInt`,
-`RxDouble`, `RxnDouble`, `RxNum`, `RxnNum`, `RxString`, `RxnString`, `RxBool`,
-`RxnBool`, `RxList`, `RxMap`, `RxSet`, `GetListenable` or a subclass — or whose
-initializer is `.obs` / `.obs<T>()` / an Rx constructor.
+Checks non-static fields of `GetxState` subclasses whose declared (or
+inferred) type, or whose initializer's static type, is an rxget reactive type —
+`Rx`, `Rxn`, `RxInt`, `RxnInt`, `RxDouble`, `RxnDouble`, `RxNum`, `RxnNum`,
+`RxString`, `RxnString`, `RxBool`, `RxnBool`, `RxList`, `RxMap`, `RxSet`,
+`GetListenable` or a subclass. Only classes declared in `package:rxget` count.
+When nothing resolves (rxget not imported yet), the source text is used
+instead: a `.obs` / `.obs<T>()` initializer, an `Rx…(…)` call or an `Rx…`
+type annotation.
 
 ```dart
 // BAD
@@ -101,7 +106,8 @@ class _CounterState extends GetxState {
 is no longer the single writer.
 
 **Quick fix:** *Make Rx variable private by adding "_" prefix* — renames the
-field declaration. Then update usages and add a public getter.
+field and its uses in the same library. Code in other libraries then needs a
+public getter, which you add next.
 
 ### avoid_rx_outside_getx_state
 
@@ -161,12 +167,38 @@ final legacy = 0.obs;
 // ignore_for_file: rxget_lint/avoid_rx_outside_getx_state
 ```
 
+## Analysis server cost
+
+The plugin runs inside the Dart analysis server for every file in your
+project, so the rules are kept cheap:
+
+- each rule visits class declarations only, and walks a class's superclass
+  chain once, not once per field;
+- detection walks only the `extends` chain and compares names before
+  libraries;
+- nothing is cached between files, so memory use does not grow with the size
+  of the project;
+- the rename work for the quick fixes only runs when you apply one.
+
 ## Development
 
 ```bash
 cd packages/rxget_lint
 dart pub get
-dart analyze
+dart analyze --fatal-infos
+dart test                 # or, from the repo root: make test-lint
+make coverage-lint        # from the repo root; requires 100% line coverage
 ```
 
-Rules live in `lib/src/lints/`, and are registered in `lib/main.dart`.
+| Path | What |
+| ---- | ---- |
+| `lib/main.dart` | The plugin: registers each rule and its quick fix |
+| `lib/src/lints/<rule>.dart` | One rule plus its quick fix |
+| `lib/src/lints/rx_type_checker.dart` | Shared detection of `GetxState` subclasses and Rx fields |
+| `lib/src/lints/private_rename.dart` | Shared "rename to `_name` across the library" edit used by both fixes |
+| `test/src/rxget_rule_base.dart` | Test base class with a fake `package:rxget` |
+
+To add a rule: create `lib/src/lints/<rule>.dart`, put its detection in
+`rx_type_checker.dart` if other rules can share it, register it in
+`lib/main.dart`, add `test/lints/<rule>_test.dart`, and document it here and on
+the website's lint page.

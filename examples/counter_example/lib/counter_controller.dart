@@ -7,15 +7,12 @@ part 'counter_state.dart';
 /// Controller that manages counter logic.
 ///
 /// Uses the generated `_CounterState` class which has:
-/// - `_count` (Rx<int>) for reactive count
-/// - `_title` (Rx<String>) for reactive title
+/// - `_count` (`Rx<int>`) for reactive count
+/// - `_title` (`Rx<String>`) for reactive title
 /// - `_isEditing` (plain bool) for non-reactive editing flag
 class CounterController extends GetxController<_CounterState> {
-  CounterController({int initialCount = 0})
-    : state = _CounterState(count: initialCount);
-
   @override
-  final _CounterState state;
+  final state = _CounterState();
 
   /// Increment the counter reactively.
   void increment() {

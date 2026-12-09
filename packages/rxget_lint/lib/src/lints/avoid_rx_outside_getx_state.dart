@@ -38,6 +38,7 @@ class AvoidRxOutsideGetxState extends AnalysisRule {
     'Rx variables should only be declared inside a GetxState subclass. '
         'Creating .obs or Rx variables without GetxState and its disposal '
         'system can lead to memory leaks and maintainability issues.',
+    severity: DiagnosticSeverity.WARNING,
   );
 
   @override
@@ -48,30 +49,27 @@ class AvoidRxOutsideGetxState extends AnalysisRule {
     RuleVisitorRegistry registry,
     RuleContext context,
   ) {
-    final visitor = _Visitor(this, context);
-    registry.addFieldDeclaration(this, visitor);
+    registry.addClassDeclaration(this, _Visitor(this));
   }
 }
 
 class _Visitor extends SimpleAstVisitor<void> {
-  _Visitor(this.rule, this.context);
+  _Visitor(this.rule);
 
   final AnalysisRule rule;
-  final RuleContext context;
 
   @override
-  void visitFieldDeclaration(FieldDeclaration node) {
-    // Skip static fields.
-    if (node.isStatic) return;
+  void visitClassDeclaration(ClassDeclaration node) {
+    // Most classes have no instance fields; skip the supertype walk for them.
+    final fields = instanceFields(node);
+    if (fields.isEmpty) return;
+    // Inside a GetxState subclass Rx fields are expected (visibility there is
+    // avoid_public_rx_declaration's concern).
+    if (isGetxStateSubclass(node)) return;
 
-    // If inside a GetxState subclass, the other rule handles it — skip.
-    final classDecl = node.thisOrAncestorOfType<ClassDeclaration>();
-    if (classDecl == null) return;
-    if (isGetxStateSubclass(classDecl)) return;
-
-    for (final variable in node.fields.variables) {
-      if (isRxVariable(variable)) {
-        rule.reportAtNode(variable);
+    for (final field in fields) {
+      for (final variable in field.fields.variables) {
+        if (isRxVariable(variable)) rule.reportAtNode(variable);
       }
     }
   }

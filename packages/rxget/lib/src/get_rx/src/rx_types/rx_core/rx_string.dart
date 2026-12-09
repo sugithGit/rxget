@@ -261,7 +261,7 @@ extension RxnStringExt on Rx<String?> {
 /// Rx class for `String` Type.
 class RxString extends Rx<String> implements Comparable<String>, Pattern {
   /// Creates an [RxString] with the given initial value.
-  RxString(super.val);
+  RxString(super.initial);
 
   @override
   Iterable<Match> allMatches(String string, [int start = 0]) {

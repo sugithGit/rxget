@@ -114,13 +114,11 @@ class GetBuilder<T extends GetxController> extends StatelessWidget {
 /// If [rebuild] is `true`, the calling context subscribes to controller
 /// updates, which is what makes a [GetBuilder] rebuild on `update()`.
 T _controllerOf<T>(BuildContext context, {bool rebuild = false}) {
+  // Only called from the Builder that GetBuilder places directly under its
+  // own Binder<T>, so the ancestor always exists.
   final inheritedElement =
-      context.getElementForInheritedWidgetOfExactType<Binder<T>>()
-          as BindElement<T>?;
-
-  if (inheritedElement == null) {
-    throw BindError(controller: '$T', tag: null);
-  }
+      context.getElementForInheritedWidgetOfExactType<Binder<T>>()!
+          as BindElement<T>;
 
   if (rebuild) {
     context.dependOnInheritedElement(inheritedElement);
@@ -271,14 +269,16 @@ class BindElement<T> extends InheritedElement with ReactiveRebuildScheduler {
             ),
           ]);
         }
-        _controllerBuilder = () =>
-            widget.create?.call(this) ?? widget.init?.call();
+        T create() => (widget.create?.call(this) ?? widget.init?.call()) as T;
         _isCreator = true;
         if (widget.lazy) {
-          Get.lazyPut<T>(_controllerBuilder!, tag: widget.tag);
+          Get.lazyPut<T>(create, tag: widget.tag);
         } else {
-          Get.put<T>(_controllerBuilder!(), tag: widget.tag);
+          Get.put<T>(create(), tag: widget.tag);
         }
+        // Resolve through the container, so the widget gets the registered
+        // instance (started by the container) rather than a second one.
+        _controllerBuilder = () => Get.find<T>(tag: widget.tag);
       }
     } else {
       if (widget.create != null) {

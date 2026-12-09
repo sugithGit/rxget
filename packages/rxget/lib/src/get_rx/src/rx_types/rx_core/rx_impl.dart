@@ -85,7 +85,8 @@ mixin RxObjectMixin<T> on GetListenable<T> {
   //
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
   bool operator ==(Object o) {
-    // TODO(user): find a common implementation for the hashCode of different Types.
+    // Equality delegates to `value`, so `hashCode` below also delegates to
+    // `value.hashCode`, keeping the ==/hashCode contract for every `T`.
     if (o is T) {
       return value == o;
     }
@@ -165,7 +166,7 @@ Object? _rxToJson<T>(Object? value) {
 
 /// Base Rx class that manages all the stream logic for any Type.
 abstract class _RxImpl<T> extends GetListenable<T> with RxObjectMixin<T> {
-  _RxImpl(super.val);
+  _RxImpl(super.initial);
 
   void addError(Object error, [StackTrace? stackTrace]) {
     subject.addError(error, stackTrace);
@@ -243,7 +244,7 @@ abstract class _RxImpl<T> extends GetListenable<T> with RxObjectMixin<T> {
 /// A reactive wrapper for [bool] values.
 class RxBool extends Rx<bool> {
   /// Creates a [RxBool] with the given initial value.
-  RxBool(super.val);
+  RxBool(super.initial);
   @override
   String toString() {
     return value ? "true" : "false";
@@ -333,7 +334,7 @@ extension RxnBoolExt on Rx<bool?> {
 /// wrapper.
 class Rx<T> extends _RxImpl<T> {
   /// Creates an [Rx] with the given initial value.
-  Rx(super.val);
+  Rx(super.initial);
 
   @override
   dynamic toJson() => _rxToJson<T>(value);

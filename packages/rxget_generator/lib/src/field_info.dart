@@ -71,20 +71,22 @@ class FieldInfo {
 
     switch (collectionKind) {
       case CollectionKind.list:
-        final elementType =
-            typeArguments.isNotEmpty ? typeArguments.first : 'dynamic';
+        final elementType = typeArguments.isNotEmpty
+            ? typeArguments.first
+            : 'dynamic';
         return isNullable ? 'Rxn<List<$elementType>>' : 'RxList<$elementType>';
       case CollectionKind.map:
-        final keyType =
-            typeArguments.isNotEmpty ? typeArguments[0] : 'dynamic';
-        final valueType =
-            typeArguments.length > 1 ? typeArguments[1] : 'dynamic';
+        final keyType = typeArguments.isNotEmpty ? typeArguments[0] : 'dynamic';
+        final valueType = typeArguments.length > 1
+            ? typeArguments[1]
+            : 'dynamic';
         return isNullable
             ? 'Rxn<Map<$keyType, $valueType>>'
             : 'RxMap<$keyType, $valueType>';
       case CollectionKind.set:
-        final elementType =
-            typeArguments.isNotEmpty ? typeArguments.first : 'dynamic';
+        final elementType = typeArguments.isNotEmpty
+            ? typeArguments.first
+            : 'dynamic';
         return isNullable ? 'Rxn<Set<$elementType>>' : 'RxSet<$elementType>';
       case CollectionKind.none:
         if (isNullable) return 'Rxn<$rawTypeName>';
@@ -100,22 +102,24 @@ class FieldInfo {
 
     switch (collectionKind) {
       case CollectionKind.list:
-        final elementType =
-            typeArguments.isNotEmpty ? typeArguments.first : 'dynamic';
+        final elementType = typeArguments.isNotEmpty
+            ? typeArguments.first
+            : 'dynamic';
         if (isNullable) return 'Rxn<List<$elementType>>($paramName)';
         return 'RxList<$elementType>($paramName)';
       case CollectionKind.map:
-        final keyType =
-            typeArguments.isNotEmpty ? typeArguments[0] : 'dynamic';
-        final valueType =
-            typeArguments.length > 1 ? typeArguments[1] : 'dynamic';
+        final keyType = typeArguments.isNotEmpty ? typeArguments[0] : 'dynamic';
+        final valueType = typeArguments.length > 1
+            ? typeArguments[1]
+            : 'dynamic';
         if (isNullable) {
           return 'Rxn<Map<$keyType, $valueType>>($paramName)';
         }
         return 'RxMap<$keyType, $valueType>($paramName)';
       case CollectionKind.set:
-        final elementType =
-            typeArguments.isNotEmpty ? typeArguments.first : 'dynamic';
+        final elementType = typeArguments.isNotEmpty
+            ? typeArguments.first
+            : 'dynamic';
         if (isNullable) return 'Rxn<Set<$elementType>>($paramName)';
         return 'RxSet<$elementType>($paramName)';
       case CollectionKind.none:

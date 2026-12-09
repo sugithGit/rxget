@@ -82,7 +82,7 @@ example/macos/Flutter/ephemeral/
 example/macos/Flutter/GeneratedPluginRegistrant.swift
 
 # Coverage files
-coverage/
+/coverage/
 
 # FVM Version Cache
 .fvm/

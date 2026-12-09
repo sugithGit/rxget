@@ -3,3 +3,6 @@
 build/
 .DS_Store
 .fvm/
+
+# Coverage output (not test/coverage/, which holds tests)
+/packages/*/coverage/

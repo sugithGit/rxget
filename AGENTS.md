@@ -16,7 +16,6 @@ uses rxget.
 | `examples/counter_example` | Flutter app using the generator |
 | `benchmarks/state_management_comparison` | Release-mode macOS app benchmarking rxget vs GetX, Bloc, Riverpod, MobX; results in `results/*.json` feed the website's Benchmarks page and `docs/website/src/components/docs/Metrics.tsx` |
 | `docs/website` | Next.js documentation site (`src/app/docs/**/page.tsx`) |
-| `bricks/get_controller` | Mason brick for a controller + state |
 
 ## Commands
 
@@ -26,7 +25,7 @@ cd packages/rxget && flutter pub get && flutter test && flutter analyze
 
 # generator / annotation / lint (pure Dart)
 cd packages/rxget_generator && dart pub get && dart test
-cd packages/rxget_lint && dart pub get && dart analyze   # no test suite yet
+cd packages/rxget_lint && dart pub get && dart analyze && dart test
 
 # hooks
 cd packages/hooks_rxget && flutter test

@@ -36,12 +36,11 @@ import 'field_info.dart';
 /// ```
 class GetxStateGenerator extends GeneratorForAnnotation<GetxStateAnnotation> {
   /// Creates a new [GetxStateGenerator] instance.
-  const GetxStateGenerator({
-    super.throwOnUnresolved,
-  });
+  const GetxStateGenerator({super.throwOnUnresolved});
 
   static const _updateChecker = TypeChecker.fromUrl(
-      'package:rxget_annotation/src/annotations.dart#UpdateAnnotation');
+    'package:rxget_annotation/src/annotations.dart#UpdateAnnotation',
+  );
 
   /// Whether to throw an exception if an annotated element cannot be resolved.
   @override
@@ -117,8 +116,10 @@ class GetxStateGenerator extends GeneratorForAnnotation<GetxStateAnnotation> {
       if (fieldName == null) continue;
 
       // Also check constructor parameter for @update annotation
-      final isUpdateFromConstructor =
-          _hasUpdateOnConstructorParam(classElement, fieldName);
+      final isUpdateFromConstructor = _hasUpdateOnConstructorParam(
+        classElement,
+        fieldName,
+      );
 
       fields.add(
         FieldInfo(
@@ -128,8 +129,7 @@ class GetxStateGenerator extends GeneratorForAnnotation<GetxStateAnnotation> {
           isRequired: _isFieldRequired(classElement, fieldName),
           isUpdate: isUpdate || isUpdateFromConstructor,
           collectionKind: _getCollectionKind(fieldType),
-          defaultValueCode:
-              _getDefaultValue(classElement, fieldName),
+          defaultValueCode: _getDefaultValue(classElement, fieldName),
           typeArguments: _getTypeArguments(fieldType),
         ),
       );
@@ -139,7 +139,10 @@ class GetxStateGenerator extends GeneratorForAnnotation<GetxStateAnnotation> {
   }
 
   /// Checks if a constructor parameter has the @update annotation.
-  bool _hasUpdateOnConstructorParam(ClassElement classElement, String fieldName) {
+  bool _hasUpdateOnConstructorParam(
+    ClassElement classElement,
+    String fieldName,
+  ) {
     final constructor = classElement.unnamedConstructor;
     if (constructor == null) return false;
 
@@ -227,9 +230,7 @@ class GetxStateGenerator extends GeneratorForAnnotation<GetxStateAnnotation> {
       final initializers = <String>[];
 
       for (final field in reactiveFields) {
-        initializers.add(
-          '_${field.name} = ${field.rxInitializer(field.name)}',
-        );
+        initializers.add('_${field.name} = ${field.rxInitializer(field.name)}');
       }
 
       for (final field in updateFields) {

@@ -5,10 +5,13 @@ import 'package:analyzer/analysis_rule/rule_context.dart';
 import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/error/error.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
-import 'package:analyzer_plugin/utilities/range_factory.dart';
+
+import 'private_rename.dart';
+import 'rx_type_checker.dart';
 
 /// Lint rule that enforces classes extending `GetxState` to be private.
 ///
@@ -18,7 +21,7 @@ import 'package:analyzer_plugin/utilities/range_factory.dart';
 ///
 /// **BAD:**
 /// ```dart
-/// class LiftState extends GetxState { // public — ERROR
+/// class LiftState extends GetxState { // public — WARNING
 ///   final _count = 0.obs;
 ///   @override
 ///   void onClose() { _count.close(); }
@@ -43,6 +46,7 @@ class GetxStateMustBePrivate extends AnalysisRule {
         'State classes should only be accessible within the controller file.',
     correctionMessage:
         'Try making the state class private by prefixing with "_".',
+    severity: DiagnosticSeverity.WARNING,
   );
 
   @override
@@ -53,51 +57,21 @@ class GetxStateMustBePrivate extends AnalysisRule {
     RuleVisitorRegistry registry,
     RuleContext context,
   ) {
-    final visitor = _Visitor(this, context);
-    registry.addClassDeclaration(this, visitor);
+    registry.addClassDeclaration(this, _Visitor(this));
   }
 }
 
 class _Visitor extends SimpleAstVisitor<void> {
-  _Visitor(this.rule, this.context);
+  _Visitor(this.rule);
 
   final AnalysisRule rule;
-  final RuleContext context;
 
   @override
   void visitClassDeclaration(ClassDeclaration node) {
-    final extendsClause = node.extendsClause;
-    if (extendsClause == null) return;
-
-    // Check direct superclass name.
-    if (!_extendsGetxState(node)) return;
-
-    final className = node.namePart.typeName.lexeme;
-    if (!className.startsWith('_')) {
-      rule.reportAtToken(node.namePart.typeName);
-    }
-  }
-
-  bool _extendsGetxState(ClassDeclaration node) {
-    final superName = node.extendsClause?.superclass.name.lexeme;
-    if (superName == 'GetxState') return true;
-
-    // Also check resolved supertypes.
-    final classElement = node.declaredFragment?.element;
-    if (classElement != null) {
-      for (final supertype in classElement.allSupertypes) {
-        final name = supertype.element.name;
-        if (name == 'GetxState') {
-          final source =
-              supertype.element.firstFragment.libraryFragment.source;
-          if (source.uri.toString().contains('rxget')) {
-            return true;
-          }
-        }
-      }
-    }
-
-    return false;
+    final name = node.namePart.typeName;
+    // Name check first: it is free, the supertype walk is not.
+    if (name.lexeme.startsWith('_')) return;
+    if (isGetxStateSubclass(node)) rule.reportAtToken(name);
   }
 }
 
@@ -105,8 +79,12 @@ class _Visitor extends SimpleAstVisitor<void> {
 // Quick Fix: Make GetxState class private
 // ---------------------------------------------------------------------------
 
+/// Renames the reported state class to `_<Name>`, together with every
+/// reference to it in the same library (including part files such as the
+/// controller's `GetxController<…>` type argument).
 class MakeGetxStatePrivate extends ResolvedCorrectionProducer {
   MakeGetxStatePrivate({required super.context});
+
   static const _fixKind = FixKind(
     'rxget_lint.fix.makeGetxStatePrivate',
     DartFixKindPriority.standard,
@@ -122,18 +100,30 @@ class MakeGetxStatePrivate extends ResolvedCorrectionProducer {
 
   @override
   Future<void> compute(ChangeBuilder builder) async {
-    final node = this.node;
+    final element = _targetClass();
+    if (element == null) return;
+    await renameToPrivate(builder, library: libraryResult, element: element);
+  }
 
-    // The reported node is the class name token.
-    if (node is! SimpleIdentifier) return;
-
-    final currentName = node.name;
-    if (currentName.startsWith('_')) return;
-
-    final newName = '_$currentName';
-
-    await builder.addDartFileEdit(file, (builder) {
-      builder.addSimpleReplacement(range.node(node), newName);
-    });
+  /// The class to rename: the declaration whose name is selected (that is
+  /// where the diagnostic is reported), or the class a selected reference
+  /// resolves to.
+  ClassElement? _targetClass() {
+    // The class-name token is covered by the ClassNamePart node (or by the
+    // ClassDeclaration itself, depending on the selection).
+    final node = switch (this.node) {
+      final ClassNamePart part => part.parent!,
+      final other => other,
+    };
+    final Element? element = switch (node) {
+      ClassDeclaration(:final namePart)
+          when selectionOffset >= namePart.typeName.offset &&
+              selectionEnd <= namePart.typeName.end =>
+        node.declaredFragment?.element,
+      NamedType() => node.element,
+      SimpleIdentifier() => node.element,
+      _ => null,
+    };
+    return element is ClassElement ? element : null;
   }
 }

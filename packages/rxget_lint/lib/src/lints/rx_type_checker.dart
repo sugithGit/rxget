@@ -1,7 +1,23 @@
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
-/// All Rx class names from the rxget package.
+/// Shared detection helpers for the rxget_lint rules.
+///
+/// Everything here runs inside the analysis server for every class and field
+/// in the user's project, so the helpers are written to be cheap and to hold
+/// no state:
+///
+/// * no caches — nothing outlives the call, so the plugin's memory does not
+///   grow with the size of the project;
+/// * only the superclass chain is walked (`supertype`), never
+///   `allSupertypes`, which materialises every interface and mixin;
+/// * the cheap `Set<String>` name lookup happens before the library check.
+
+/// Every rxget reactive class name.
+///
+/// All of them extend `GetListenable`, so a superclass walk that reaches any
+/// of these names (declared in `package:rxget`) identifies a reactive type.
 const rxTypeNames = <String>{
   'Rx',
   'Rxn',
@@ -21,115 +37,115 @@ const rxTypeNames = <String>{
   'GetListenable',
 };
 
-/// Returns `true` if the [classDecl] extends `GetxState`.
+const _getxStateName = 'GetxState';
+
+/// Safety bound for superclass walks. Real hierarchies are a handful of
+/// levels deep; this only protects the analysis server from a malformed
+/// (cyclic) hierarchy in code that does not compile yet.
+const _maxSuperclassDepth = 64;
+
+/// Whether [element] is declared in `package:rxget`.
+bool isFromRxget(Element element) {
+  final uri = element.library?.uri;
+  if (uri == null || !uri.isScheme('package')) return false;
+  final segments = uri.pathSegments;
+  return segments.isNotEmpty && segments.first == 'rxget';
+}
+
+/// Whether [classDecl] extends rxget's `GetxState`, directly or indirectly.
+///
+/// Only the `extends` chain counts: `implements GetxState` is not a state
+/// class. When the superclass does not resolve (for example a missing
+/// import), the written name is used instead.
 bool isGetxStateSubclass(ClassDeclaration classDecl) {
   final extendsClause = classDecl.extendsClause;
   if (extendsClause == null) return false;
 
-  final superName = extendsClause.superclass.name.lexeme;
-  if (superName == 'GetxState') return true;
-
-  // Also check resolved type chain for GetxState.
-  final classElement = classDecl.declaredFragment?.element;
-  if (classElement != null) {
-    for (final supertype in classElement.allSupertypes) {
-      final name = supertype.element.name;
-      if (name == 'GetxState') {
-        final source = supertype.element.firstFragment.libraryFragment.source;
-        if (source.uri.toString().contains('rxget')) {
-          return true;
-        }
-      }
-    }
+  final superclass = extendsClause.superclass;
+  final superElement = superclass.element;
+  if (superElement is! InterfaceElement) {
+    return superclass.name.lexeme == _getxStateName;
   }
 
+  InterfaceElement? current = superElement;
+  for (var depth = 0; current != null && depth < _maxSuperclassDepth; depth++) {
+    if (current.name == _getxStateName && isFromRxget(current)) return true;
+    current = current.supertype?.element;
+  }
   return false;
 }
 
-/// Returns `true` if the variable is an Rx type, either by:
-/// 1. Its resolved (inferred) type being an Rx subtype
-/// 2. Its initializer calling `.obs` or an Rx constructor
-/// 3. Its explicit type annotation being an Rx type
+/// Whether [type] is an rxget reactive type or a subclass of one.
+bool isRxType(DartType? type) {
+  if (type is! InterfaceType) return false;
+  InterfaceElement? current = type.element;
+  for (var depth = 0; current != null && depth < _maxSuperclassDepth; depth++) {
+    if (rxTypeNames.contains(current.name) && isFromRxget(current)) return true;
+    current = current.supertype?.element;
+  }
+  return false;
+}
+
+/// Whether [variable] holds an rxget reactive value.
+///
+/// Resolved types are authoritative: the declared (or inferred) type of the
+/// variable and the static type of its initializer. Only when neither
+/// resolves — usually because `package:rxget` is not imported yet — does the
+/// check fall back to the source text (`.obs`, an `Rx…(…)` call, an `Rx…`
+/// type annotation).
 bool isRxVariable(VariableDeclaration variable) {
-  // Check 1: Use the resolved type from the element (handles inferred types).
-  final element = variable.declaredFragment?.element;
-  if (element != null) {
-    final type = element.type;
-    if (isDartTypeRx(type)) return true;
-  }
+  final declaredType = variable.declaredFragment?.element.type;
+  final initializerType = variable.initializer?.staticType;
 
-  // Check 2: Fallback — inspect the initializer AST for `.obs` or Rx constructors.
+  if (_isResolved(declaredType) || _isResolved(initializerType)) {
+    return isRxType(declaredType) || isRxType(initializerType);
+  }
+  return _looksLikeRx(variable);
+}
+
+bool _isResolved(DartType? type) =>
+    type != null && type is! InvalidType && type is! DynamicType;
+
+bool _looksLikeRx(VariableDeclaration variable) {
   final initializer = variable.initializer;
-  if (initializer != null) {
-    if (isObsCall(initializer)) return true;
-    if (isRxConstructorCall(initializer)) return true;
+  if (initializer != null &&
+      (isObsCall(initializer) || isRxConstructorCall(initializer))) {
+    return true;
   }
-
-  // Check 3: Inspect the explicit type annotation.
-  final parent = variable.parent;
-  if (parent is VariableDeclarationList) {
-    final typeAnnotation = parent.type;
-    if (typeAnnotation is NamedType) {
-      final typeName = typeAnnotation.name.lexeme;
-      if (rxTypeNames.contains(typeName)) return true;
-    }
-  }
-
-  return false;
-}
-
-/// Checks if a resolved DartType is an Rx type from the rxget package.
-bool isDartTypeRx(DartType type) {
-  if (type is InterfaceType) {
-    final element = type.element;
-    final className = element.name;
-    if (className != null && rxTypeNames.contains(className)) {
-      final source = element.firstFragment.libraryFragment.source;
-      final uri = source.uri.toString();
-      if (uri.contains('rxget')) return true;
-    }
-
-    // Check supertype chain: the variable's type might extend Rx.
-    for (final supertype in element.allSupertypes) {
-      final superName = supertype.element.name;
-      if (superName != null && rxTypeNames.contains(superName)) {
-        final source = supertype.element.firstFragment.libraryFragment.source;
-        final uri = source.uri.toString();
-        if (uri.contains('rxget')) return true;
-      }
+  final declarationList = variable.parent;
+  if (declarationList is VariableDeclarationList) {
+    final type = declarationList.type;
+    if (type is NamedType && rxTypeNames.contains(type.name.lexeme)) {
+      return true;
     }
   }
   return false;
 }
 
-/// Checks if an expression is a `.obs` property access.
-/// e.g.: `0.obs`, `'hello'.obs`, `[].obs`
-bool isObsCall(Expression expression) {
-  if (expression is PropertyAccess) {
-    return expression.propertyName.name == 'obs';
-  }
-  if (expression is PrefixedIdentifier) {
-    return expression.identifier.name == 'obs';
-  }
-  // Method invocation: someValue.obs<T>()
-  if (expression is MethodInvocation) {
-    return expression.methodName.name == 'obs';
-  }
-  return false;
-}
+/// Whether [expression] is `x.obs` or `x.obs<T>()`.
+bool isObsCall(Expression expression) => switch (expression) {
+  PropertyAccess(:final propertyName) => propertyName.name == 'obs',
+  PrefixedIdentifier(:final identifier) => identifier.name == 'obs',
+  MethodInvocation(:final methodName) => methodName.name == 'obs',
+  _ => false,
+};
 
-/// Checks if an expression is an Rx constructor invocation.
-/// e.g.: `Rx<int>(0)`, `RxInt(0)`, `RxBool(false)`
-bool isRxConstructorCall(Expression expression) {
-  if (expression is InstanceCreationExpression) {
-    final typeName = expression.constructorName.type.name.lexeme;
-    return rxTypeNames.contains(typeName);
-  }
-  // Function reference style: `RxInt(0)` can also parse as
-  // MethodInvocation in some contexts.
-  if (expression is MethodInvocation) {
-    final name = expression.methodName.name;
-    return rxTypeNames.contains(name);
-  }
-  return false;
-}
+/// Whether [expression] is a call to an `Rx…` constructor, such as
+/// `Rx<int>(0)` or `RxBool(false)`.
+///
+/// Unresolved code parses `RxInt(0)` as a [MethodInvocation], so both shapes
+/// are accepted.
+bool isRxConstructorCall(Expression expression) => switch (expression) {
+  InstanceCreationExpression(:final constructorName) => rxTypeNames.contains(
+    constructorName.type.name.lexeme,
+  ),
+  MethodInvocation(:final target, :final methodName) =>
+    target == null && rxTypeNames.contains(methodName.name),
+  _ => false,
+};
+
+/// The non-static fields declared directly in [classDecl].
+Iterable<FieldDeclaration> instanceFields(ClassDeclaration classDecl) =>
+    classDecl.body.members.whereType<FieldDeclaration>().where(
+      (field) => !field.isStatic,
+    );

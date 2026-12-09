@@ -16,6 +16,16 @@ test suite (`test/compat/`) runs the 1.0.0 API against this version.
   that registered it does.
 
 ### Fixed
+* `RxnDouble - x` added `x` instead of subtracting it.
+* `list.assign(x)` / `list.assignAll(xs)` on a plain (non-Rx) `List` appended
+  instead of replacing the contents; they now clear first, as the `Set`/`Map`
+  versions and `RxList` already did.
+* A lazy global `Binder` (the default when `Binder` is used directly) built
+  its controller outside the container: `Get.find` then created a second
+  instance, the widget's controller never got `onInit`, and it was never
+  closed on unmount. The widget now resolves the registered instance.
+* `RxMap.assignAll(other)` notified listeners twice for one replacement; it now
+  notifies once.
 * Writing to reactive state while Flutter is building (another widget's
   `build`, `initState`, `didChangeDependencies`, `LayoutBuilder`, lazy list
   items, a controller's `onInit`/`onClose` during mount/unmount) no longer

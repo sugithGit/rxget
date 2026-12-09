@@ -8,8 +8,8 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/error/error.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
-import 'package:analyzer_plugin/utilities/range_factory.dart';
 
+import 'private_rename.dart';
 import 'rx_type_checker.dart';
 
 /// Lint rule that warns when Rx variables are declared as public fields
@@ -45,6 +45,7 @@ class AvoidPublicRxDeclaration extends AnalysisRule {
         'GetxState. Exposing Rx fields publicly breaks reactive state '
         'encapsulation.',
     correctionMessage: 'Try making Rx variable private by prefixing with "_".',
+    severity: DiagnosticSeverity.WARNING,
   );
 
   @override
@@ -55,34 +56,24 @@ class AvoidPublicRxDeclaration extends AnalysisRule {
     RuleVisitorRegistry registry,
     RuleContext context,
   ) {
-    final visitor = _Visitor(this, context);
-    registry.addFieldDeclaration(this, visitor);
+    registry.addClassDeclaration(this, _Visitor(this));
   }
 }
 
 class _Visitor extends SimpleAstVisitor<void> {
-  _Visitor(this.rule, this.context);
+  _Visitor(this.rule);
 
   final AnalysisRule rule;
-  final RuleContext context;
 
   @override
-  void visitFieldDeclaration(FieldDeclaration node) {
-    // Skip static fields — they are not instance state.
-    if (node.isStatic) return;
+  void visitClassDeclaration(ClassDeclaration node) {
+    // One supertype walk per class, not one per field.
+    if (!isGetxStateSubclass(node)) return;
 
-    // Only enforce inside GetxState subclasses.
-    final classDecl = node.thisOrAncestorOfType<ClassDeclaration>();
-    if (classDecl == null || !isGetxStateSubclass(classDecl)) return;
-
-    for (final variable in node.fields.variables) {
-      final variableName = variable.name.lexeme;
-
-      // Already private — nothing to check.
-      if (variableName.startsWith('_')) continue;
-
-      if (isRxVariable(variable)) {
-        rule.reportAtNode(variable);
+    for (final field in instanceFields(node)) {
+      for (final variable in field.fields.variables) {
+        if (variable.name.lexeme.startsWith('_')) continue;
+        if (isRxVariable(variable)) rule.reportAtNode(variable);
       }
     }
   }
@@ -92,6 +83,9 @@ class _Visitor extends SimpleAstVisitor<void> {
 // Quick Fix: Make Rx variable private
 // ---------------------------------------------------------------------------
 
+/// Renames the reported Rx field to `_<name>`, together with every reference
+/// to it in the same library. Readers outside the library then need a public
+/// getter, which is the point of the rule.
 class MakeRxVariablePrivate extends ResolvedCorrectionProducer {
   MakeRxVariablePrivate({required super.context});
 
@@ -110,21 +104,11 @@ class MakeRxVariablePrivate extends ResolvedCorrectionProducer {
 
   @override
   Future<void> compute(ChangeBuilder builder) async {
+    // The diagnostic is reported on the VariableDeclaration.
     final node = this.node;
-
-    // The reported node is a VariableDeclaration.
     if (node is! VariableDeclaration) return;
-
-    final name = node.name;
-    final currentName = name.lexeme;
-
-    // Already private — should not happen, but guard.
-    if (currentName.startsWith('_')) return;
-
-    final newName = '_$currentName';
-
-    await builder.addDartFileEdit(file, (builder) {
-      builder.addSimpleReplacement(range.token(name), newName);
-    });
+    final element = node.declaredFragment?.element;
+    if (element == null) return;
+    await renameToPrivate(builder, library: libraryResult, element: element);
   }
 }

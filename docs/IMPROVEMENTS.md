@@ -102,7 +102,7 @@ What changed:
 | `packages/rxget/_config.yml` | Jekyll config; nothing uses GitHub Pages here. |
 | `packages/rxget/Makefile` | App-oriented (`flutter run`, `build_runner`) — rxget runs neither. |
 | `packages/*/pubspec.lock` (annotation, generator, lint) | Libraries shouldn't commit lockfiles. |
-| `bricks/get_controller/` | Unconfigured Mason template ("A new brick created with the Mason CLI"); duplicates what `rxget_generator` does. Keep only if you'll publish it. |
+| `bricks/get_controller/` | Removed (unconfigured Mason template that duplicated `rxget_generator`). |
 
 **Recommended (public API — breaking, batch into a major version):**
 | Symbol | Why |

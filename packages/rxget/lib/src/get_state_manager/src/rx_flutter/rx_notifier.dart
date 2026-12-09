@@ -25,7 +25,7 @@ class _RxStreams<T> {
 }
 
 class GetListenable<T> extends ListNotifierSingle implements RxInterface<T> {
-  GetListenable(T val) : _value = val;
+  GetListenable(T initial) : _value = initial;
 
   T _value;
 

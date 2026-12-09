@@ -64,7 +64,10 @@ class _CounterState extends GetxState {
       <Callout variant="tip" title="Quick fix">
         <p>
           The rule registers <code>MakeGetxStatePrivate</code>, so the editor
-          offers to add the leading underscore to the class name.
+          offers to add the leading underscore to the class name. The fix
+          renames the class and every reference to it in the same library,
+          part files included (such as the controller&rsquo;s{" "}
+          <code>GetxController&lt;…&gt;</code> type argument).
         </p>
       </Callout>
 
@@ -117,7 +120,9 @@ class _CounterState extends GetxState {
       <Callout variant="tip" title="Quick fix">
         <p>
           The rule registers <code>MakeRxVariablePrivate</code>, so the editor
-          offers &ldquo;Make Rx variable private&rdquo; on the diagnostic.
+          offers &ldquo;Make Rx variable private&rdquo; on the diagnostic. It
+          renames the field and its uses in the same library; code in other
+          libraries needs the public getter you add next.
         </p>
       </Callout>
 
@@ -160,18 +165,21 @@ class _ProfileState extends GetxState {
       </p>
 
       <h3>How a variable is recognised as reactive</h3>
-      <p>The checker tries three things, in order:</p>
-      <ol>
-        <li>The resolved type is an <code>Rx</code> subtype.</li>
-        <li>
-          The initializer calls <code>.obs</code> or an <code>Rx</code>{" "}
-          constructor.
-        </li>
-        <li>The explicit type annotation is an <code>Rx</code> type.</li>
-      </ol>
       <p>
-        The three together catch both <code>final x = 0.obs;</code> and{" "}
-        <code>final RxInt x = someFactory();</code>.
+        Resolved types decide: a field is reactive when its declared (or
+        inferred) type, or its initializer&rsquo;s static type, is one of
+        rxget&rsquo;s <code>Rx</code> classes or a subclass of one. Only
+        classes declared in <code>package:rxget</code> count, so a class of
+        your own that happens to be called <code>RxInt</code> is not flagged.
+        This catches <code>final x = 0.obs;</code>,{" "}
+        <code>final RxInt x = someFactory();</code> and{" "}
+        <code>final Object x = 0.obs;</code>.
+      </p>
+      <p>
+        When nothing resolves (usually because <code>package:rxget</code> is
+        not imported yet), the checker falls back to the source text: a{" "}
+        <code>.obs</code> initializer, an <code>Rx…(…)</code> call or an{" "}
+        <code>Rx…</code> type annotation.
       </p>
 
       <h2>Turning rules on and off</h2>
@@ -218,7 +226,8 @@ final _legacyFlag = false.obs;
         <li>
           Apply the quick fixes for <code>getx_state_must_be_private</code>{" "}
           and <code>avoid_public_rx_declaration</code>, then add the public
-          getters. The fixes rename the declaration only, so update its uses.
+          getters. The fixes rename uses in the same library; other libraries
+          must switch to the getters.
         </li>
         <li>
           Move stray <code>.obs</code> fields into their state classes, then

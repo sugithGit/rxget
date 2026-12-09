@@ -576,7 +576,7 @@ extension RxnNumExt<T extends num> on Rx<T?> {
 /// A reactive wrapper for non-nullable [num] values with arithmetic operators.
 class RxNum extends Rx<num> {
   /// Creates an [RxNum] with the given initial value.
-  RxNum(super.val);
+  RxNum(super.initial);
 
   /// Addition operator.
   num operator +(num other) {
@@ -739,7 +739,7 @@ extension RxnDoubleExt on Rx<double?> {
   /// Subtraction operator.
   Rx<double?>? operator -(num other) {
     if (value != null) {
-      value = value! + other;
+      value = value! - other;
       return this;
     }
     return null;
@@ -869,7 +869,7 @@ extension RxnDoubleExt on Rx<double?> {
 }
 
 class RxDouble extends Rx<double> {
-  RxDouble(super.val);
+  RxDouble(super.initial);
 }
 
 class RxnDouble extends Rx<double?> {
@@ -877,7 +877,7 @@ class RxnDouble extends Rx<double?> {
 }
 
 class RxInt extends Rx<int> {
-  RxInt(super.val);
+  RxInt(super.initial);
 
   /// Addition operator.
   RxInt operator +(int other) {

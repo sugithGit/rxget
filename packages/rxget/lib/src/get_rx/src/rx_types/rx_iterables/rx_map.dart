@@ -107,11 +107,8 @@ extension MapExtension<K, V> on Map<K, V> {
       if (map.value == val) {
         return;
       }
-      map
-        ..value = val
-        //
-        // ignore: invalid_use_of_protected_member
-        ..refresh();
+      // A different map: the setter notifies once.
+      map.value = val;
     } else {
       if (this == val) {
         return;
