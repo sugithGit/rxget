@@ -252,10 +252,12 @@ class _ProfileState extends GetxState {
 
       <h3>Controller</h3>
       <CodeBlock title="profile_controller.dart">{`import 'package:rxget/rxget.dart';
+import 'package:rxget_annotation/rxget_annotation.dart';
 
 import '../../data/user_repository.dart';
 
-part 'profile_state.dart';
+part 'profile_controller.g.dart';   // generated _ProfileState
+part 'profile_state.dart';          // the @getxState schema
 
 class ProfileController extends GetxController<_ProfileState> {
   ProfileController(this._repo);
@@ -388,6 +390,7 @@ class ProfileController extends GetxController<_ProfileState> {
           ["GetMaterialApp, Get.to, Get.off, Get.back, GetPage", "MaterialApp + Navigator or go_router"],
           ["Bindings, BindingsBuilder", "GetInWidget"],
           ["Get.snackbar, Get.dialog, Get.bottomSheet", "Obl + ScaffoldMessenger / showDialog"],
+          ["RxController", "GetxController<_State> (services included)"],
           ["GetView<T>, GetWidget<T>", "StatelessWidget + Get.find<T>()"],
           ["GetX<T>(builder: …)", "GetInWidget + Obx"],
           ["ObxValue, Observer, ValueBuilder, MixinBuilder", "Obx, or StatefulWidget for local UI state"],

@@ -31,8 +31,10 @@ export default function DependencyInjectionPage() {
 
       <h3>Get.put — eager</h3>
       <p>
-        Creates the instance now, registers it, starts its lifecycle, and
-        returns it.
+        Registers the instance you pass, starts its lifecycle (
+        <code>onInit</code> runs now), and returns it. If the type and tag are
+        already registered, the new instance is ignored and the existing one is
+        returned (a debug log says so) — use <code>Get.replace</code> to swap.
       </p>
 
       <CodeBlock>{`final controller = Get.put(CounterController());
@@ -70,9 +72,17 @@ Get.lazyPut<CartController>(() => CartController(), fenix: true);`}</CodeBlock>
         builder&apos;s result otherwise.
       </p>
 
-      <h3>Get.spawn — an independent instance</h3>
+      <h3>Get.spawn — a new instance per find</h3>
 
       <CodeBlock>{`Get.spawn<CartController>(() => CartController(), permanent: false);`}</CodeBlock>
+
+      <p>
+        Registers a factory that is not a singleton: every{" "}
+        <code>Get.find</code> builds and starts a new instance. The container
+        does not keep those instances, so closing them is up to you.{" "}
+        <code>permanent</code> defaults to <code>true</code> for{" "}
+        <code>spawn</code>.
+      </p>
 
       <h2>Resolving</h2>
 
@@ -115,14 +125,17 @@ Get.deleteAll(force: true);            // everything
 
 Get.reload<AuthController>();          // dispose and rebuild from the factory
 Get.reloadAll();
-Get.markAsDirty<AuthController>();     // rebuild on next find, keep it for now
+Get.markAsDirty<AuthController>();     // let the next put/lazyPut replace it (non-permanent only)
 
 Get.reset();                           // close every instance and clear the container`}</CodeBlock>
 
       <h2>Replacing</h2>
       <p>
-        Swap an implementation while keeping the registration&apos;s tag and
-        permanence. This is the hook for tests and for feature flags.
+        Swap an implementation, closing the old instance.{" "}
+        <code>replace</code> keeps the registration&apos;s tag and
+        permanence; <code>lazyReplace</code> keeps the tag, and a permanent
+        registration becomes <code>fenix: true</code> instead. This is the
+        hook for tests and for feature flags.
       </p>
 
       <CodeBlock>{`// Eager swap
@@ -256,13 +269,13 @@ Get.log = (String text, {bool isError = false}) {
 
       <h2>Scheduling helpers</h2>
       <p>
-        Two small utilities for deferring work past the current frame — used
-        internally when a controller must be disposed after a build completes.
+        Two small utilities for deferring work to a later event-loop turn
+        (a zero-duration <code>Future.delayed</code>).
       </p>
 
       <CodeBlock>{`await Get.toEnd(() => doSomething());          // run after the current event loop turn
-await Get.asap(() => doSomething());           // run now if the condition holds
-await Get.asap(() => cleanUp(), condition: () => isSafe);`}</CodeBlock>
+await Get.asap(() => doSomething());           // no condition: deferred, like toEnd
+await Get.asap(() => cleanUp(), condition: () => isSafe);  // now if isSafe, else deferred`}</CodeBlock>
 
       <PageNav
         prev={{ title: "Lifecycle", href: "/docs/lifecycle" }}

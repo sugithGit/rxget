@@ -5,6 +5,12 @@ unchanged except for the breaking changes listed first; a backward-compatibility
 test suite (`test/compat/`) runs the 1.0.0 API against this version.
 
 ### Breaking changes
+* **Removed `RxController`.** `GetxController<_State>` is the only controller
+  base class. Move the controller's `Rx` fields into a private `GetxState` and
+  extend `GetxController<_State>`; its `onClose()` closes them for you. A
+  service that only needs `onInit`/`onClose` is a `GetxController<_State>`
+  whose state holds the status it exposes; a service with no lifecycle is a
+  plain class.
 * **Removed `debounce`, `interval` and `Debouncer`.** Build the behaviour on
   `ever` with a `Timer` (cancel the timer where you dispose the worker); see
   `documentation/en_US/workers.md`.

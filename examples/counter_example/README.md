@@ -1,17 +1,26 @@
 # counter_example
 
-A new Flutter project.
+A Flutter counter app built with [rxget](../../packages/rxget) and
+[rxget_generator](../../packages/rxget_generator). The state is a
+`@getxState` schema; the generator writes the private `_CounterState`.
 
-## Getting Started
+| File | What |
+| ---- | ---- |
+| `lib/counter_state.dart` | `@getxState` schema (`part of` the controller), with one `@update` field |
+| `lib/counter_controller.dart` | `CounterController extends GetxController<_CounterState>` |
+| `lib/counter_controller.g.dart` | Generated `_CounterState extends GetxState` — do not edit |
+| `lib/main.dart` | `GetInWidget` scopes the controller; the view reads it with `Get.find` and `Obx` |
 
-This project is a starting point for a Flutter application.
+## Run
 
-A few resources to get you started if this is your first Flutter project:
+```bash
+cd examples/counter_example
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs   # regenerate *.g.dart
+flutter run
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+The app depends on `rxget` and `rxget_generator` in this repository by path
+(`rxget_annotation` comes from pub.dev), so changes to
+`packages/rxget` or `packages/rxget_generator` are picked up after
+regenerating.

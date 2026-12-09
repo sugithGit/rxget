@@ -16,8 +16,8 @@ Worker everAll(List<RxInterface> rxs, callback, {condition, onError, onDone, can
 | `once`      | on the first change where `condition` holds, then cancels itself |
 | `everAll`   | on every change of any listed value                              |
 
-`condition` may be a `bool` or a `bool Function()`; it is evaluated on each
-change.
+`condition` may be a `bool` or a `bool Function()`; it is evaluated each time a
+callback is due (in the microtask after the write, not at the write itself).
 
 > `debounce`, `interval` and `Debouncer` were removed. Build them from `ever`
 > and a `Timer` — see [Debounce and throttle](#debounce-and-throttle).

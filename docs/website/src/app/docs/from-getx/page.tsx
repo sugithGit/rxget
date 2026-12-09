@@ -126,7 +126,7 @@ export default function FromGetXPage() {
               feature="Get.put / find / lazyPut"
               getx
               rxget
-              note="Same API, plus spawn, replace, lazyReplace, reload."
+              note="Same API, including replace, lazyReplace, reload and putOrFind. Get.create is renamed Get.spawn; Get.putAsync is removed (await, then put)."
             />
             <Row
               feature="SmartManagement"
@@ -138,13 +138,25 @@ export default function FromGetXPage() {
               feature="Controller lifecycle"
               getx
               rxget
-              note="onInit, onReady, onClose, onStart, onDelete — unchanged."
+              note="onInit, onReady, onClose, onStart, onDelete — unchanged, except that onReady is skipped when the controller is closed before its first frame."
             />
             <Row
               feature="GetxController"
               getx
               rxget="changed"
               note="Now generic: GetxController<T extends GetxState>. State is mandatory and private."
+            />
+            <Row
+              feature="RxController / GetxService"
+              getx
+              rxget={false}
+              note="Removed. GetxController<_State> is the only controller base class. A service that needs onInit/onClose is a GetxController<_State> whose state holds its status; a service with no lifecycle is a plain class."
+            />
+            <Row
+              feature="StateMixin / SuperController"
+              getx
+              rxget={false}
+              note="Removed. Loading/error/data are ordinary fields on the state; app-lifecycle hooks come from Flutter's WidgetsBindingObserver."
             />
             <Row
               feature="Where Rx may be declared"
@@ -264,8 +276,9 @@ class CounterController extends GetxController<_CounterState> {
       <p>
         The payoff is that <code>onClose()</code> on the controller calls{" "}
         <code>state.onClose()</code> automatically, and{" "}
-        <code>GetxState.onClose()</code> is abstract — a state class that
-        forgets to dispose does not compile.
+        <code>GetxState.onClose()</code> is abstract — a state class without an{" "}
+        <code>onClose()</code> does not compile, so the place to close every{" "}
+        <code>Rx</code> always exists.
       </p>
 
       <h3>Reactive variables became private</h3>

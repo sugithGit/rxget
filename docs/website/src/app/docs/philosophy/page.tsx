@@ -124,8 +124,9 @@ Obx(() => Text('\${controller.state.count.value}'))`}</CodeBlock>
       </ul>
       <p>
         And when a reactive object <em>is</em> used after being closed, the
-        error names the variable, the line it was declared on, and the line that
-        closed it — rather than the line that happened to touch it.
+        debug-mode error names the variable (when it has a{" "}
+        <code>debugLabel</code>), the line it was declared on, and the line
+        that closed it — rather than the line that happened to touch it.
       </p>
 
       <h2>4. A library, not a micro-framework</h2>

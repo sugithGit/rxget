@@ -2,8 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rxget/rxget.dart';
 
-class AutoInferredController extends RxController {
-  final value = 'inferred'.obs;
+class _InferredState extends GetxState {
+  final _value = 'inferred'.obs;
+  String get value => _value.value;
+
+  @override
+  void onClose() => _value.close();
+}
+
+class AutoInferredController extends GetxController<_InferredState> {
+  @override
+  final state = _InferredState();
 }
 
 void main() {
@@ -29,7 +38,7 @@ void main() {
             builder: (context) {
               // This should work if T was inferred correctly as AutoInferredController
               final ctrl = Get.find<AutoInferredController>();
-              return Text('Value: ${ctrl.value.value}');
+              return Text('Value: ${ctrl.state.value}');
             },
           ),
         ),

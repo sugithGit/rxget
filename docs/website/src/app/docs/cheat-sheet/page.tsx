@@ -168,10 +168,9 @@ Obx(() {
   return Profile(user: c.state.user!);
 });`}</CodeBlock>
 
-      <h2>Controller base classes</h2>
+      <h2>Controller base class</h2>
 
-      <CodeBlock>{`GetxController<_State>       // state + update() + lifecycle
-RxController                 // lifecycle only, no listeners
+      <CodeBlock>{`GetxController<_State>       // the only controller: state + update() + lifecycle
 
 with WidgetsBindingObserver    // app foreground / background`}</CodeBlock>
 

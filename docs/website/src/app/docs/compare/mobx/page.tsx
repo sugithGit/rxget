@@ -88,7 +88,7 @@ class CounterController extends GetxController<_CounterState> {
           <tbody className="text-muted-foreground">
             {[
               ["Reactivity model", "Transparent: observables, reactions, Observer", "Transparent: Rx, workers, Obx"],
-              ["Who may write", "Anyone holding the store; actions recommended, enforceable by config", "Only the controller: the state class is private, writes go through methods"],
+              ["Who may write", "Anyone holding the store; actions recommended, enforceable by config", "The controller: the state class and its Rx fields are private; generated setters are public, so writes stay in controller methods by convention"],
               ["Derived values", "@computed, memoised and itself observable", "Plain getters, recomputed on each read"],
               ["Batching", "An action batches its writes into one reaction pass", "Each write notifies; Obx coalesces into one rebuild per frame"],
               ["Disposal", "You dispose reactions; stores have no lifecycle", "onClose() is structural; GetInWidget scopes lifetime"],
@@ -165,10 +165,12 @@ class CounterController extends GetxController<_CounterState> {
       <h2>Where rxget is genuinely better</h2>
       <ul>
         <li>
-          <strong>Ownership is enforced, not advised.</strong> A MobX store can
-          be mutated by anyone holding it unless you configure strict actions.
-          In rxget the state class is private: no widget can write, by
-          construction.
+          <strong>Ownership is structural.</strong> A MobX store can be
+          mutated by anyone holding it unless you configure strict actions. In
+          rxget the state class and its <code>Rx</code> fields are private to
+          the controller&apos;s library, so a widget cannot reach the reactive
+          variables. (Generated states do expose public setters; keeping
+          writes in controller methods is then a convention.)
         </li>
         <li>
           <strong>Lifetime is solved.</strong> <code>GetInWidget</code> creates

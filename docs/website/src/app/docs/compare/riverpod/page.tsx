@@ -244,8 +244,9 @@ Obx(() => Text(controller.state.name));`}</CodeBlock>
       <h3>No required code generation</h3>
       <p>
         Modern Riverpod is written with <code>@riverpod</code> and{" "}
-        <code>build_runner</code>. rxget&apos;s generator is optional — you can
-        write every state class by hand.
+        <code>build_runner</code>. rxget&apos;s generator is not required by the
+        library — a state class can be written by hand — although generating
+        states is the recommended default.
       </p>
 
       <h3>Fewer concepts</h3>

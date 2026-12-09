@@ -1,11 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:rxget/rxget.dart';
 
-// Example controllers
-class CounterController extends RxController {
-  final count = 0.obs;
+// Example controllers. Each owns a private GetxState that holds its reactive
+// values; GetxController.onClose() closes that state automatically.
+class _CounterState extends GetxState {
+  final _count = 0.obs;
+  int get count => _count.value;
 
-  void increment() => count.value++;
+  @override
+  void onClose() => _count.close();
+}
+
+class CounterController extends GetxController<_CounterState> {
+  @override
+  final state = _CounterState();
+
+  void increment() => state._count.value++;
 
   @override
   void onClose() {
@@ -14,10 +24,19 @@ class CounterController extends RxController {
   }
 }
 
-class UserController extends RxController {
-  final name = 'Guest'.obs;
+class _UserState extends GetxState {
+  final _name = 'Guest'.obs;
+  String get name => _name.value;
 
-  void updateName(String newName) => name.value = newName;
+  @override
+  void onClose() => _name.close();
+}
+
+class UserController extends GetxController<_UserState> {
+  @override
+  final state = _UserState();
+
+  void updateName(String newName) => state._name.value = newName;
 
   @override
   void onClose() {
@@ -115,7 +134,7 @@ class SingleDependencyExample extends StatelessWidget {
                       const SizedBox(height: 16),
                       Obx(
                         () => Text(
-                          '${counter.count.value}',
+                          '${counter.state.count}',
                           style: const TextStyle(
                             fontSize: 48,
                             fontWeight: FontWeight.bold,
@@ -178,7 +197,7 @@ class MultipleDependenciesExample extends StatelessWidget {
                       // User info
                       Obx(
                         () => Text(
-                          'Hello, ${user.name.value}!',
+                          'Hello, ${user.state.name}!',
                           style: const TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
@@ -192,7 +211,7 @@ class MultipleDependenciesExample extends StatelessWidget {
                       const SizedBox(height: 8),
                       Obx(
                         () => Text(
-                          '${counter.count.value}',
+                          '${counter.state.count}',
                           style: const TextStyle(
                             fontSize: 36,
                             fontWeight: FontWeight.bold,

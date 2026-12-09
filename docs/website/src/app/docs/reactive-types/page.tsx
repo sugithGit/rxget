@@ -121,6 +121,7 @@ final _maybe = Rxn<User>();    // starts as null`}</CodeBlock>
       <CodeBlock>{`final _count = 0.obs;
 
 _count.value;          // read  — registers a dependency inside Obx
+_count.untrackedValue; // read  — never registers a dependency
 _count.value = 5;      // write — notifies listeners
 _count.value++;        // read-modify-write
 
@@ -143,14 +144,18 @@ _count.string;         // '7' — same as value.toString()
       <h2>Primitive operators</h2>
       <p>
         Numeric and string <code>Rx</code> types forward the usual operators to
-        their value, so they read naturally in expressions.
+        their value, so they read naturally in expressions. One exception: on
+        numeric types (<code>RxInt</code>, <code>RxDouble</code>,{" "}
+        <code>RxNum</code> and their nullable forms) <code>+</code> and{" "}
+        <code>-</code> <strong>write the result back</strong>, like{" "}
+        <code>+=</code> — never use them in a view.
       </p>
 
       <CodeBlock>{`final _n = 10.obs;
 
-_n + 5;        // 15
-_n - 5;        // 5
-_n * 2;        // 20
+_n + 5;        // WRITES: _n is now 15, listeners notified
+_n - 5;        // WRITES: _n is back to 10
+_n * 2;        // 20 (read only, like every other operator)
 _n / 4;        // 2.5
 _n ~/ 3;       // 3
 _n % 3;        // 1
@@ -167,7 +172,7 @@ _flag & true;     // logical and
 _flag | true;     // logical or
 
 final _s = 'hello'.obs;
-_s + ' world';    // 'hello world'
+_s + ' world';    // 'hello world' (String + does not write)
 _s.isEmpty;       // false
 _s.contains('ell');`}</CodeBlock>
 
@@ -212,7 +217,11 @@ _items.addAllIf(isLoggedIn, ['profile', 'settings']);
 _items.addNonNull(maybeValue);      // skips null
 
 _items.assign('only');              // clear, then add one
-_items.assignAll(['a', 'b', 'c']);  // clear, then add many`}</CodeBlock>
+_items.assignAll(['a', 'b', 'c']);  // clear, then add many
+
+// Sets have addIf, addAllIf, assign, assignAll; Maps have
+// addIf(cond, key, value), addAllIf(cond, map), assign(key, value), assignAll(map).
+// A condition can be a bool or a bool Function().`}</CodeBlock>
 
       <Callout variant="tip" title="assignAll vs value =">
         <p>
@@ -251,8 +260,8 @@ _user.update((u) => u!..name = 'Bea');`}</CodeBlock>
       <h3>refresh() vs trigger()</h3>
       <p>
         Both notify every listener (<code>Obx</code>,{" "}
-        <code>GetBuilder</code>, and <a href="/docs/workers">workers</a>{" "}
-        through the stream) even when the value is unchanged. The difference
+        <code>GetBuilder</code>, <a href="/docs/workers">workers</a> and
+        stream listeners) even when the value is unchanged. The difference
         is the input: <code>refresh()</code> re-announces the current value,
         while <code>trigger(v)</code> sets <code>v</code> first and notifies
         whether or not it changed.
@@ -326,14 +335,18 @@ void onClose() {
 }`}</CodeBlock>
 
       <p>
-        Using one after closing throws an error that names the variable, where
-        it was declared, and where it was closed:
+        Observing one after it is closed — an <code>Obx</code> reading it, a
+        new worker on it — throws in debug builds, with an error that names
+        the variable, where it was declared, and where it was closed. A write
+        after <code>close()</code> is silently ignored, and closing twice
+        reports &quot;was closed twice&quot;.
       </p>
 
       <CodeBlock language="text" title="debug output">{`The RxInt "CounterState.count" was used after being closed.
 
-RxInt.value was called after close(). A closed reactive variable can no
-longer be observed, written to or listened to.
+An Obx/GetX widget (or another listener) tried to observe this RxInt after
+close() was called on it. A closed reactive variable can no longer be
+observed, written to or listened to.
 
 The RxInt was declared at:
   package:my_app/counter_controller.dart 12:24

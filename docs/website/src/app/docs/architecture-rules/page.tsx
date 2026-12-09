@@ -164,6 +164,9 @@ class _ProfileState extends GetxState {
 void onClose() {
   state.onClose();
   super.onClose();
+  if (!isDisposed) {
+    dispose();   // releases every GetBuilder listener
+  }
 }`}</CodeBlock>
         <p>
           Writing that list by hand is where drift creeps in — a field gets

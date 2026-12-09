@@ -43,7 +43,7 @@ Obx(() => Text('${Get.find<CounterController>().state.count}'));
 - [The three-layer rule](#the-three-layer-rule)
 - [A complete app](#a-complete-app)
 - [GetxState](#getxstate)
-- [GetxController and RxController](#getxcontroller-and-rxcontroller)
+- [GetxController](#getxcontroller)
 - [Reactive types](#reactive-types)
 - [The four widgets](#the-four-widgets)
 - [Workers](#workers)
@@ -190,7 +190,7 @@ class _ProfileState extends GetxState {
 - Private class, private `final` `Rx` fields, public getters.
 - `onClose()` is abstract: close every `Rx` the state declares.
 
-## GetxController and RxController
+## GetxController
 
 ```dart
 class ProfileController extends GetxController<_ProfileState> {
@@ -222,7 +222,9 @@ class ProfileController extends GetxController<_ProfileState> {
 - `GetxController<T extends GetxState>` asserts `T` is private.
 - Its `onClose()` calls `state.onClose()`; call `super.onClose()` if you override it.
 - `update([ids, condition])` rebuilds `GetBuilder`s (optionally by id).
-- `RxController` is a lifecycle-only base (no state, no `update`) for services.
+- It is the only controller base class. A service that needs
+  `onInit`/`onClose` is a `GetxController<_State>` too, its state holding the
+  status it exposes; a service with no lifecycle is a plain class.
 
 More: [state_management.md](documentation/en_US/state_management.md).
 
@@ -232,14 +234,14 @@ More: [state_management.md](documentation/en_US/state_management.md).
 0.obs; 0.0.obs; 'a'.obs; true.obs;          // RxInt, RxDouble, RxString, RxBool
 <int>[].obs; <String, int>{}.obs; <int>{}.obs; // RxList, RxMap, RxSet
 User().obs; Rx<User>(user); Rxn<User>();      // objects, nullable
-RxnInt(); RxnString(); RxnBool(); RxnDouble(); RxNum(0);
+RxnInt(); RxnString(); RxnBool(); RxnDouble(); RxNum(0); RxnNum();
 ```
 
 - `x.value` reads/writes; writing an equal value does not notify;
   `x.trigger(v)` and `x.refresh()` always notify.
 - Collections notify on every mutating call (`add`, `remove`, `[]=`, `sort`,
-  `assignAll`, …). `RxList()` with no argument is **unmodifiable** — start from
-  a literal.
+  `assignAll`, …). `RxList()`, `RxMap()` and `RxSet()` with no argument are
+  **unmodifiable** — start from a literal.
 - Objects: mutate in place with `x.update((u) => u!..name = 'b')` (always
   notifies), or assign a new instance.
 - Streams: `listen`, `listenAndPump`, `stream`, `bindStream` (cancelled when
@@ -337,13 +339,13 @@ The container:
 | ------ | ---- |
 | `Get.put<S>(s, {tag, permanent})` | Register an instance (ignored if already registered) and start it |
 | `Get.lazyPut<S>(() => s, {tag, fenix, permanent})` | Register a factory; build on first `find` |
-| `Get.spawn<S>(() => s, {tag})` | New instance on every `find` |
+| `Get.spawn<S>(() => s, {tag, permanent})` | New instance on every `find` |
 | `Get.putOrFind<S>(() => s, {tag})` | Existing instance, or register one |
 | `Get.find<S>({tag})` / `Get.findOrNull<S>({tag})` | Look up |
 | `Get.delete<S>({tag, force})` | Close (`onClose`) and remove |
 | `Get.deleteAll({force})` | Delete everything |
 | `Get.replace<P>(child, {tag})` / `Get.lazyReplace` | Swap an implementation |
-| `Get.reload<S>()` / `Get.reloadAll()` | Close and rebuild on next `find` |
+| `Get.reload<S>({tag, force})` / `Get.reloadAll({force})` | Drop the instance so the next `find` rebuilds it (`reload` closes it first; `reloadAll` does not call `onClose`) |
 | `Get.isRegistered<S>()` / `Get.isPrepared<S>()` / `Get.getInstanceInfo<S>()` | Inspect |
 | `Get.reset()` | Close every created instance (`onClose`, permanent included), then empty the registry |
 
@@ -461,8 +463,9 @@ What changes:
 
 - `GetxController` → `GetxController<_PrivateState>`; fields move into the state.
 - `Bindings` → `GetInWidget`; `GetView` → `StatelessWidget` + `Get.find`;
-  `GetX<T>` → `GetInWidget` + `Obx`; `StateMixin` → `loading`/`error` fields;
-  `Get.putAsync` → await + `put`; `Get.create` → `spawn`.
+  `GetX<T>` → `GetInWidget` + `Obx`; `RxController` → `GetxController<_State>`;
+  `StateMixin` → `loading`/`error` fields; `Get.putAsync` → await + `put`;
+  `Get.create` → `spawn`.
 - Routing, snackbars/dialogs, `GetConnect`, translations, utils → Flutter and
   ecosystem packages (`go_router`, `ScaffoldMessenger` via `Obl`, `dio`, `intl`).
 

@@ -3,12 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rxget/rxget.dart';
 
 // Test controllers
-class TestController extends RxController {
-  final count = 0.obs;
+class _TestState extends GetxState {
+  final _count = 0.obs;
+  int get count => _count.value;
+
+  @override
+  void onClose() => _count.close();
+}
+
+class TestController extends GetxController<_TestState> {
+  @override
+  final state = _TestState();
   bool wasDisposed = false;
 
   void increment() {
-    count.value++;
+    state._count.value++;
   }
 
   @override
@@ -18,8 +27,17 @@ class TestController extends RxController {
   }
 }
 
-class AnotherController extends RxController {
-  final name = 'test'.obs;
+class _AnotherState extends GetxState {
+  final _name = 'test'.obs;
+  String get name => _name.value;
+
+  @override
+  void onClose() => _name.close();
+}
+
+class AnotherController extends GetxController<_AnotherState> {
+  @override
+  final state = _AnotherState();
   bool wasDisposed = false;
 
   @override
@@ -29,9 +47,17 @@ class AnotherController extends RxController {
   }
 }
 
-class DependentController extends RxController {
+class _EmptyState extends GetxState {
+  @override
+  void onClose() {}
+}
+
+class DependentController extends GetxController<_EmptyState> {
   DependentController(this.testController);
   final TestController testController;
+
+  @override
+  final state = _EmptyState();
 }
 
 void main() {
@@ -54,7 +80,7 @@ void main() {
             child: Builder(
               builder: (context) {
                 final ctrl = Get.find<TestController>();
-                return Text('Count: ${ctrl.count.value}');
+                return Text('Count: ${ctrl.state.count}');
               },
             ),
           ),
@@ -106,7 +132,7 @@ void main() {
                 final ctrl = Get.find<TestController>();
                 return Column(
                   children: [
-                    Obx(() => Text('Count: ${ctrl.count.value}')),
+                    Obx(() => Text('Count: ${ctrl.state.count}')),
                     ElevatedButton(
                       onPressed: ctrl.increment,
                       child: const Text('Increment'),
@@ -144,8 +170,8 @@ void main() {
                 final anotherCtrl = Get.find<AnotherController>();
                 return Column(
                   children: [
-                    Text('Count: ${testCtrl.count.value}'),
-                    Text('Name: ${anotherCtrl.name.value}'),
+                    Text('Count: ${testCtrl.state.count}'),
+                    Text('Name: ${anotherCtrl.state.name}'),
                   ],
                 );
               },
@@ -214,7 +240,7 @@ void main() {
                   child: Builder(
                     builder: (context) {
                       final c = Get.find<TestController>(tag: 'first');
-                      return Obx(() => Text('First: ${c.count.value}'));
+                      return Obx(() => Text('First: ${c.state.count}'));
                     },
                   ),
                 ),
@@ -229,7 +255,7 @@ void main() {
                   child: Builder(
                     builder: (context) {
                       final c = Get.find<TestController>(tag: 'second');
-                      return Obx(() => Text('Second: ${c.count.value}'));
+                      return Obx(() => Text('Second: ${c.state.count}'));
                     },
                   ),
                 ),
@@ -300,7 +326,7 @@ void main() {
               builder: (context) {
                 final dependent = Get.find<DependentController>();
                 return Text(
-                  'Dependent Count: ${dependent.testController.count}',
+                  'Dependent Count: ${dependent.testController.state.count}',
                 );
               },
             ),

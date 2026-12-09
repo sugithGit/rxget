@@ -64,7 +64,7 @@ export default function BenchmarksPage() {
       <Callout variant="note" title="Setup">
         <p>
           Apple M4, macOS 27, Flutter 3.47.5, release mode (heap: profile mode
-          with forced GC), measured 2026-12-06. rxget 1.0.0 (current master), get 4.7.3, flutter_bloc
+          with forced GC), measured 2026-12-06. rxget 2.0.0 (unreleased master), get 4.7.3, flutter_bloc
           9.1.2, flutter_riverpod 3.5.0, mobx 2.7.0 + flutter_mobx 2.4.0. Each
           figure is the median of 3 runs of 7 interleaved rounds. Source and raw
           JSON: <code>benchmarks/state_management_comparison/</code>.
@@ -158,8 +158,8 @@ export default function BenchmarksPage() {
 
       <h3>Since the previous measurement</h3>
       <p>
-        The same benchmark run against rxget the day before (2026-12-05) and
-        after the current round of optimisations:
+        The same benchmark run against rxget 1.0.0 the day before (2026-12-05) and
+        against the 2.0.0 code after the current round of optimisations:
       </p>
       <div className="not-prose my-6 overflow-x-auto">
         <table className="w-full border-collapse text-sm">

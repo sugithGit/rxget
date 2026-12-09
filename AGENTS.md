@@ -71,7 +71,7 @@ that change unless intended.
    app services use `Get.put(..., permanent: true)` in `main()`.
 5. `Obx`/`Obl` callbacks must read a reactive value synchronously.
 6. Controllers never navigate or show dialogs — set state, react with `Obl`.
-7. GetX routing, `GetView`, `GetX<T>`, `ObxValue`, `StateMixin`, `Bindings`,
+7. GetX routing, `RxController`, `GetView`, `GetX<T>`, `ObxValue`, `StateMixin`, `Bindings`,
    `Get.putAsync`, `Get.create`, `Get.snackbar` do not exist.
 8. Tests: `tearDown(Get.reset)` — it closes every created controller
    (permanent included) and clears the container.

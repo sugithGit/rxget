@@ -14,7 +14,7 @@ export default function LifecyclePage() {
       <h1>Lifecycle</h1>
       <p className="lead">
         Every controller gets five hooks from <code>GetLifeCycleMixin</code>.
-        Two of them you call; three of them you override.
+        Two of them the container calls for you; three of them you override.
       </p>
 
       <h2>The sequence</h2>
@@ -34,7 +34,7 @@ export default function LifecyclePage() {
           {
             n: "onReady()",
             when: "One frame after onInit",
-            you: "Navigation, dialogs, anything needing a built tree",
+            you: "Work that should wait for the first frame, such as a first load",
           },
           {
             n: "onClose()",
@@ -106,17 +106,17 @@ void onInit() {
 void onReady() {
   super.onReady();
 
-  // Safe here: the tree exists
-  if (!state.hasSeenOnboarding) {
-    Navigator.of(context).push(...);
-  }
+  // The first frame is on screen: start the first load
   _loadInitialData();
+  // Need to navigate? Set state; the view's Obl reacts to it
+  if (!state.hasSeenOnboarding) state.showOnboarding = true;
 }`}</CodeBlock>
 
       <p>
-        This is the hook for anything that would throw if run during a build —
-        navigation, showing a dialog, or reading an <code>InheritedWidget</code>{" "}
-        that is not ready during <code>onInit</code>.
+        Use it for work that should wait until the first frame is built, such
+        as a first load. A controller has no <code>BuildContext</code> and
+        never navigates or shows dialogs itself: it sets state, and an{" "}
+        <code>Obl</code> in the view performs the navigation.
       </p>
 
       <h2>onClose()</h2>
@@ -206,14 +206,26 @@ controller.isClosed;      // true once onClose has run`}</CodeBlock>
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono text-xs">Get.delete&lt;C&gt;()</td>
-              <td className="py-2">Calls onDelete, then unregisters</td>
+              <td className="py-2">
+                Calls onDelete, then unregisters (permanent instances need
+                force: true)
+              </td>
+            </tr>
+            <tr className="border-b border-border/50">
+              <td className="py-2 pr-4 font-mono text-xs">Get.reset()</td>
+              <td className="py-2">
+                Calls onDelete on every instance, permanent included, and
+                clears the container
+              </td>
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono text-xs">
                 GetInWidget unmount
               </td>
               <td className="py-2">
-                Deletes the dependencies this scope registered
+                Releases its dependencies; each is deleted when the last
+                GetInWidget holding it unmounts (never one registered with
+                Get.put / Get.lazyPut)
               </td>
             </tr>
             <tr>

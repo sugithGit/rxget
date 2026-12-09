@@ -63,7 +63,9 @@ export default function ControllersPage() {
       <p>
         The main controller class. It is generic over its state, mixes in the
         lifecycle, and extends <code>ListNotifier</code> so{" "}
-        <code>GetBuilder</code> can listen to it.
+        <code>GetBuilder</code> can listen to it. Its constructor asserts (in
+        debug builds) that the state type name starts with <code>_</code>, so
+        the state class must be private.
       </p>
 
       <CodeBlock>{`class CounterController extends GetxController<_CounterState> {
@@ -97,14 +99,20 @@ export default function ControllersPage() {
                 update([ids], condition)
               </td>
               <td className="py-2">
-                Rebuild every GetBuilder, or only those with matching ids.
+                Rebuild every GetBuilder without an <code>id</code>, or only those
+                whose id is in <code>ids</code>. A
+                no-op when <code>condition</code> is false or the controller is
+                closed.
               </td>
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono text-xs text-foreground">
                 refresh()
               </td>
-              <td className="py-2">Notify all listeners directly.</td>
+              <td className="py-2">
+                Notify all listeners directly (protected: call it from inside
+                the controller).
+              </td>
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono text-xs text-foreground">
@@ -160,30 +168,40 @@ void onClose() {
 // Register with the argument
 GetIn<CounterController>(() => CounterController(initialCount: 10));`}</CodeBlock>
 
-      <h2>The other controller classes</h2>
-
-      <h3>RxController</h3>
+      <h2>Services</h2>
       <p>
-        Lifecycle only, with no listener machinery. Use it when a class needs{" "}
-        <code>onInit</code>/<code>onClose</code> but nothing ever rebuilds from
-        it — a service, a repository, a socket wrapper.
+        <code>GetxController&lt;_State&gt;</code> is the only controller base
+        class. A service that needs <code>onInit</code>/<code>onClose</code> —
+        a socket wrapper, a repository with a subscription — is a controller
+        too. Its state holds whatever status it exposes, even if no widget
+        reads it today. A service with no lifecycle is a plain Dart class.
       </p>
 
-      <CodeBlock>{`abstract class RxController with GetLifeCycleMixin {}
+      <CodeBlock>{`class _SocketState extends GetxState {
+  final _connected = false.obs;
+  bool get connected => _connected.value;
 
-class SocketService extends RxController {
-  late final WebSocket _socket;
+  @override
+  void onClose() => _connected.close();
+}
+
+class SocketService extends GetxController<_SocketState> {
+  @override
+  final state = _SocketState();
+
+  late final WebSocketChannel _socket; // package:web_socket_channel
 
   @override
   void onInit() {
     super.onInit();
-    _socket = WebSocket.connect(url);
+    _socket = WebSocketChannel.connect(Uri.parse(url));
+    state._connected.value = true;
   }
 
   @override
   void onClose() {
-    _socket.close();
-    super.onClose();
+    _socket.sink.close();
+    super.onClose(); // closes state
   }
 }`}</CodeBlock>
 
@@ -219,7 +237,8 @@ class SocketService extends RxController {
 
       <Callout variant="note" title="Removed convenience classes">
         <p>
-          <code>StateController</code>, <code>SuperController</code>,{" "}
+          <code>RxController</code>, <code>StateController</code>,{" "}
+          <code>SuperController</code>,{" "}
           <code>FullLifeCycleController</code>, <code>FullLifeCycleMixin</code>,{" "}
           <code>ScrollMixin</code> and the whole{" "}
           <code>StateMixin</code> / <code>GetStatus</code> family have been
@@ -250,7 +269,9 @@ class SocketService extends RxController {
               <td className="py-2 pr-4">
                 Lifecycle only — a service or repository
               </td>
-              <td className="py-2 font-mono text-xs">RxController</td>
+              <td className="py-2 font-mono text-xs">
+                GetxController&lt;_State&gt; (state holds its status)
+              </td>
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4">A load / error / success cycle</td>

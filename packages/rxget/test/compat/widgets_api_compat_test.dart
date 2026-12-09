@@ -64,8 +64,19 @@ class CounterController extends GetxController<_CounterState> {
   }
 }
 
-class UserController extends RxController {
-  final name = 'john'.obs;
+class _UserState extends GetxState {
+  final _name = 'john'.obs;
+  String get name => _name.value;
+
+  @override
+  void onClose() => _name.close();
+}
+
+class UserController extends GetxController<_UserState> {
+  @override
+  final state = _UserState();
+
+  void rename(String v) => state._name.value = v;
 }
 
 Widget wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
@@ -178,10 +189,10 @@ void main() {
       expect(find.text('c1'), findsOneWidget);
     });
 
-    testWidgets('RxController fields work in Obx', (t) async {
+    testWidgets('a second controller state works in Obx', (t) async {
       final u = Get.put(UserController());
-      await t.pumpWidget(wrap(Obx(() => Text(u.name.value))));
-      u.name.value = 'jane';
+      await t.pumpWidget(wrap(Obx(() => Text(u.state.name))));
+      u.rename('jane');
       await t.pump();
       expect(find.text('jane'), findsOneWidget);
     });
@@ -483,7 +494,7 @@ void main() {
         ),
       );
       expect(Get.find<CounterController>(tag: 'x').label, 'x');
-      expect(Get.find<UserController>().name.value, 'john');
+      expect(Get.find<UserController>().state.name, 'john');
       await t.pumpWidget(wrap(const SizedBox()));
       expect(Get.isRegistered<CounterController>(tag: 'x'), isFalse);
       expect(Get.isRegistered<UserController>(), isFalse);

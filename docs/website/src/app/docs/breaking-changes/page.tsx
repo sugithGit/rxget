@@ -13,8 +13,9 @@ export default function BreakingChangesPage() {
     <>
       <h1>Breaking Changes</h1>
       <p className="lead">
-        rxget is pre-1.0, so the API can still move. This page records what has
-        changed and what breaks when porting from GetX.
+        What changed between rxget versions, and what breaks when porting from
+        GetX. The authoritative list is the package&apos;s{" "}
+        <code>CHANGELOG.md</code>.
       </p>
 
       <h2>Coming from GetX</h2>
@@ -97,6 +98,17 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
               <td className="py-2 pr-4 font-mono">Get.changeTheme</td>
               <td className="py-2">A ThemeController plus Obx</td>
             </tr>
+            <tr className="border-b border-border/50">
+              <td className="py-2 pr-4 font-mono">RxController, GetxService</td>
+              <td className="py-2">
+                GetxController&lt;_State&gt;, or a plain class if it has no
+                lifecycle
+              </td>
+            </tr>
+            <tr className="border-b border-border/50">
+              <td className="py-2 pr-4 font-mono">Get.putAsync, Get.create</td>
+              <td className="py-2">await, then Get.put; Get.spawn</td>
+            </tr>
             <tr>
               <td className="py-2 pr-4 font-mono">GetUtils, context extensions</td>
               <td className="py-2">MediaQuery and your own helpers</td>
@@ -105,9 +117,79 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
         </table>
       </div>
 
-      <h2>Unreleased</h2>
+      <h2>2.0.0 (unreleased)</h2>
+      <p>
+        A correctness and performance release. Code written for 1.0.0 keeps
+        working unchanged except for the four breaking changes below; a
+        backward-compatibility test suite runs the 1.0.0 API against 2.0.0.
+      </p>
 
-      <h3>Behaviour changes in dependency injection and reactivity</h3>
+      <h3>Breaking: RxController removed</h3>
+      <p>
+        <code>GetxController&lt;_State&gt;</code> is the only controller base
+        class. Move the controller&apos;s <code>Rx</code> fields into a private{" "}
+        <code>GetxState</code>; the controller&apos;s <code>onClose()</code>{" "}
+        closes them for you. A service that only needs{" "}
+        <code>onInit</code>/<code>onClose</code> is a{" "}
+        <code>GetxController&lt;_State&gt;</code> whose state holds the status
+        it exposes. A service with no lifecycle is a plain class.
+      </p>
+
+      <CodeBlock>{`// 1.0.0
+class SocketService extends RxController {
+  final connected = false.obs;
+
+  @override
+  void onClose() {
+    connected.close();
+    super.onClose();
+  }
+}
+
+// 2.0.0
+class _SocketState extends GetxState {
+  final _connected = false.obs;
+  bool get connected => _connected.value;
+
+  @override
+  void onClose() => _connected.close();
+}
+
+class SocketService extends GetxController<_SocketState> {
+  @override
+  final state = _SocketState();
+}`}</CodeBlock>
+
+      <h3>Breaking: debounce, interval and Debouncer removed</h3>
+      <p>
+        Build the behaviour on <code>ever</code> with a <code>Timer</code>, and
+        cancel the timer where you dispose the worker. See{" "}
+        <a href="/docs/workers">Workers</a>.
+      </p>
+
+      <CodeBlock>{`Timer? _debounce;
+_worker = ever<String>(state._query, (q) {
+  _debounce?.cancel();
+  _debounce = Timer(const Duration(milliseconds: 400), () => _search(q));
+});
+// onClose(): _worker.dispose(); _debounce?.cancel();`}</CodeBlock>
+
+      <h3>Breaking: a closed controller drops its listeners</h3>
+      <p>
+        <code>GetxController.onClose()</code> now disposes the
+        controller&apos;s listeners, and <code>update()</code> after close is
+        a no-op. Code that called <code>update()</code> on a closed controller
+        and expected widgets to rebuild was relying on a leak.
+      </p>
+
+      <h3>Breaking: scoped controllers are reference-counted</h3>
+      <p>
+        A controller registered by a <code>GetInWidget</code> (or{" "}
+        <code>useGetIn</code>) is deleted when the <em>last</em> widget using
+        it unmounts, not when the first one that registered it does.
+      </p>
+
+      <h3>Other behaviour changes</h3>
       <ul>
         <li>
           <strong>Scopes share ownership.</strong> <code>GetInWidget</code> and{" "}
@@ -136,6 +218,33 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
           notify, including <code>Obx</code>.
         </li>
         <li>
+          Workers (<code>ever</code>, <code>everAll</code>, <code>once</code>)
+          subscribe to the variable directly; delivery timing is unchanged (a
+          microtask after the write, in the worker&apos;s zone).
+        </li>
+        <li>
+          <code>Obx</code> and <code>GetBuilder</code> share one rebuild rule:
+          outside a frame they mark themselves dirty immediately; during a
+          build the rebuild is deferred to the end of the frame, so{" "}
+          <code>update()</code> while another widget builds no longer throws.
+        </li>
+        <li>
+          A lazy global <code>Binder</code> now resolves the registered
+          instance instead of building a second one.
+        </li>
+        <li>
+          <code>Service? s = Get.find();</code> (a nullable type argument)
+          resolves the non-nullable registration instead of throwing.
+        </li>
+        <li>
+          <code>rx.refresh()</code> is public, and{" "}
+          <code>rx.untrackedValue</code> reads without subscribing.
+        </li>
+        <li>
+          A second <code>close()</code> on an <code>Rx</code> reports
+          &ldquo;was closed twice&rdquo;.
+        </li>
+        <li>
           Registry keys are <code>(Type, tag)</code> records, so a tag can no
           longer collide with another type&apos;s name.
         </li>
@@ -146,6 +255,8 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
           <code>reload</code>.
         </li>
       </ul>
+
+      <h2>1.0.0</h2>
 
       <h3>The widget surface is now four widgets</h3>
       <p>
@@ -208,7 +319,7 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
 
       <h3>Reactive widgets release dependencies they stop reading</h3>
       <p>
-        An <code>Obx</code>, <code>Obl</code> or <code>GetX</code> now
+        An <code>Obx</code> or <code>Obl</code> now
         unsubscribes from reactive variables its most recent build did not read.
         Previously — and still, in GetX — a reactive widget kept every
         subscription it had ever made.
@@ -265,11 +376,10 @@ final _a = 8.obs..debugLabel = 'CounterState.a';`}</CodeBlock>
         </li>
       </ul>
 
-      <Callout variant="warning" title="Pre-1.0">
+      <Callout variant="note" title="Versioning">
         <p>
-          Pin an exact version if you need stability. Breaking changes are
-          recorded here and in <code>CHANGELOG.md</code>, but minor versions can
-          still contain them before 1.0.
+          Breaking changes come with a new major version and are listed first
+          in that version&apos;s <code>CHANGELOG.md</code> entry.
         </p>
       </Callout>
 

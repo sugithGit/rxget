@@ -13,11 +13,13 @@ function Bench({
   old: oldV,
   now,
   unit = "ms",
+  verdict,
 }: {
   label: string;
   old: string;
   now: string;
   unit?: string;
+  verdict: string;
 }) {
   return (
     <tr className="border-b border-border/50">
@@ -28,7 +30,7 @@ function Bench({
       <td className="py-2 pr-4 font-mono text-xs">
         {now} {unit}
       </td>
-      <td className="py-2 text-xs text-muted-foreground">within noise</td>
+      <td className="py-2 text-xs text-muted-foreground">{verdict}</td>
     </tr>
   );
 }
@@ -38,23 +40,22 @@ export default function PerformancePage() {
     <>
       <h1>Performance Metrics</h1>
       <p className="lead">
-        Numbers from the benchmarks in the repository, plus an honest account of
-        what the recent reactivity work changed — which was memory behaviour,
-        not throughput.
+        What the 2.0.0 work changed in rxget&apos;s own hot paths — writes,
+        state creation and disposal, memory per object — measured before and
+        after, plus the levers that actually matter in an app.
       </p>
 
       <Callout variant="warning" title="How to read benchmarks, including these">
         <p>
-          Every figure here is debug-mode JIT on one machine. Release AOT is a
-          different execution model, and a microbenchmark of a notify loop is
-          not a frame budget. Use these to understand relative costs, not to
-          predict your app.
+          These are microbenchmarks on one machine. A notify loop is not a
+          frame budget. Use them to understand relative costs, not to predict
+          your app.
         </p>
       </Callout>
 
       <Callout variant="tip" title="Looking for rxget vs GetX, Bloc, Riverpod and MobX?">
         <p>
-          This page is about rxget&apos;s own internals. The release-mode,
+          This page is about rxget&apos;s own internals. The
           library-against-library numbers are on{" "}
           <a href="/docs/benchmarks">Benchmarks</a>.
         </p>
@@ -62,72 +63,75 @@ export default function PerformancePage() {
 
       <h2>Methodology</h2>
       <ul>
-        <li>Apple M4, Flutter 3.41.6 stable, debug JIT, assertions enabled.</li>
         <li>
-          200,000 writes per round for notify; 10,000 constructions for
-          controllers.
+          <code>benchmarks/state_management_comparison</code>: Apple M4,
+          release mode for timings, profile mode with a forced GC for heap.
         </li>
         <li>
-          25 rounds, the first 5 discarded as warm-up. Minimum and median of
-          the remainder.
+          Each value is the median of 3 process runs; each run reports the
+          median of 7 interleaved rounds.
+        </li>
+        <li>
+          &ldquo;Before&rdquo; is rxget 1.0.0 (
+          <code>results/2026-12-05-macos-m4.json</code>), &ldquo;after&rdquo;
+          is the 2.0.0 code (<code>results/2026-12-06-macos-m4.json</code>).
         </li>
       </ul>
 
-      <Callout variant="note" title="Why warm-up matters">
-        <p>
-          A single-shot measurement of a JIT runtime mostly measures
-          compilation. An earlier version of this page quoted improvements of
-          38–48% taken from cold runs. Once the benchmark was warmed and
-          repeated, those differences disappeared. The table below is the
-          corrected version.
-        </p>
-      </Callout>
-
-      <h2>Notify and construction</h2>
+      <h2>Writes, creation, disposal and memory</h2>
 
       <div className="not-prose my-6 overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-border text-left">
               <th className="py-2 pr-4 font-semibold">Benchmark (median)</th>
-              <th className="py-2 pr-4 font-semibold">Before</th>
-              <th className="py-2 pr-4 font-semibold">After</th>
-              <th className="py-2 font-semibold">Verdict</th>
+              <th className="py-2 pr-4 font-semibold">1.0.0</th>
+              <th className="py-2 pr-4 font-semibold">2.0.0</th>
+              <th className="py-2 font-semibold">Change</th>
             </tr>
           </thead>
           <tbody className="text-muted-foreground">
-            <Bench label="200k writes, 0 listeners" old="2.54" now="2.50" />
-            <Bench label="200k writes, 1 listener" old="3.08" now="2.85" />
-            <Bench label="200k writes, 5 listeners" old="7.80" now="8.08" />
-            <Bench label="10k controllers constructed" old="14.33" now="13.64" />
+            <Bench label="1M writes, one ever listener" old="18.34" now="11.66" verdict="1.6× faster" />
+            <Bench label="Create 100k states + listeners" old="37.76" now="16.03" verdict="2.4× faster" />
+            <Bench label="Dispose 100k states" old="15.24" now="11.00" verdict="1.4× faster" />
+            <Bench label="Heap per state with a listener" old="818" now="258" unit="B" verdict="3.2× smaller" />
+            <Bench label="1M Get.find lookups" old="20.15" now="20.36" verdict="within noise" />
           </tbody>
         </table>
       </div>
 
-      <p>
-        The honest summary: <strong>throughput is unchanged</strong>. The
-        allocation removals are real — a write with zero or one listener no
-        longer copies the listener list, and a controller no longer allocates an
-        empty <code>HashMap</code> — but at these volumes they do not move the
-        wall clock out of noise. The value of that work was{" "}
-        <a href="/docs/internals/memory">memory and correctness</a>, not speed.
-      </p>
+      <p>Where the gains come from:</p>
+      <ul>
+        <li>
+          The first listener is stored inline; a list exists only once there
+          are two. A write with zero or one listener is one disposal check,
+          one comparison and one direct call — no copy, no list.
+        </li>
+        <li>
+          Debug-only and stream-only fields moved into objects allocated on
+          first use, so a plain <code>Rx</code> carries neither.
+        </li>
+        <li>
+          An <code>ever</code> worker is a single object that listens to the
+          variable directly, instead of a chain of closures over a stream.
+        </li>
+        <li>
+          Reactive variables no longer carry the grouped-listener fields that
+          only <code>GetxController.update([ids])</code> uses.
+        </li>
+      </ul>
 
-      <Callout variant="tip" title="A measurement that changed the code">
-        <p>
-          The five-listener path was briefly written as{" "}
-          <code>List.of(updaters, growable: false)</code>, on the assumption
-          that a fixed-length copy beats a growable one. Benchmarked directly,
-          it was about 3.7× slower than <code>toList()</code> in the Dart VM
-          (17.1 ms vs 4.6 ms for 200k copies of a 5-element list). The code was
-          reverted to <code>toList()</code>.
-        </p>
-      </Callout>
+      <p>
+        The remaining gap to GetX on raw writes (11.7 vs 10.4&nbsp;ms per
+        million) is the microtask delivery that workers keep for 1.0.0
+        compatibility. See <a href="/docs/benchmarks">Benchmarks</a>.
+      </p>
 
       <h2>Reactive value vs ValueNotifier</h2>
       <p>
-        From <code>test/benchmarks/benckmark_test.dart</code>, notifying 30,000
-        listeners:
+        From <code>test/benchmarks/benckmark_test.dart</code>: 30,000 writes to
+        one value with one listener, in a debug-mode <code>flutter test</code>{" "}
+        (three runs on an Apple M4):
       </p>
 
       <div className="not-prose my-6 overflow-x-auto">
@@ -140,24 +144,22 @@ export default function PerformancePage() {
           </thead>
           <tbody className="text-muted-foreground font-mono text-xs">
             <tr className="border-b border-border/50">
-              <td className="py-2 pr-4 text-foreground">rxget Value</td>
-              <td className="py-2">~6,648 ms</td>
+              <td className="py-2 pr-4 text-foreground">rxget Rx&lt;int&gt;</td>
+              <td className="py-2">~2.0 ms</td>
             </tr>
             <tr>
               <td className="py-2 pr-4 text-foreground">
                 Flutter ValueNotifier
               </td>
-              <td className="py-2">~6,386 ms</td>
+              <td className="py-2">~2.3–2.7 ms</td>
             </tr>
           </tbody>
         </table>
       </div>
 
       <p>
-        Effectively a tie — rxget is a few percent behind at this scale. rxget
-        does not claim to beat <code>ValueNotifier</code> on raw notification
-        throughput, and at 30,000 listeners on one value you have an
-        architectural problem rather than a library problem.
+        Close enough that it should not drive a decision. (The test prints
+        microseconds with an &ldquo;ms&rdquo; label.)
       </p>
 
       <h2>Reactive values vs Streams</h2>
@@ -232,8 +234,10 @@ c.state.._a.value = 1
       <CodeBlock>{`// BAD — the fold runs on every rebuild of this Obx
 Obx(() => Text('\${c.state.items.fold(0, (s, i) => s + i.price)}'))
 
-// GOOD — a getter on the state, reused and testable
-double get total => _items.fold(0, (s, i) => s + i.price);
+// GOOD — a getter on the state (an extension on a generated state), reused and testable
+extension CartDerived on _CartState {
+  double get total => items.fold(0, (s, i) => s + i.price);
+}
 Obx(() => Text('\${c.state.total}'))`}</CodeBlock>
 
       <h2>Debug-mode overhead</h2>

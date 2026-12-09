@@ -33,9 +33,12 @@ export default function FaqPage() {
 
       <Q q="Do I have to use the code generator?">
         <p>
-          No. It writes the private state class, the getters and{" "}
-          <code>onClose()</code> from a schema — useful on states with many
-          fields, unnecessary on small ones.
+          rxget runs without it, but generating every state is the project
+          rule (<a href="/docs/architecture-rules">rule 7</a>), small ones
+          included. From an <code>@getxState</code> schema it writes the
+          private state class, its private <code>Rx</code> fields, getters,
+          setters and <code>onClose()</code>, so no field can be left public or
+          unclosed. See <a href="/docs/codegen">Code Generation</a>.
         </p>
       </Q>
 
@@ -92,7 +95,7 @@ Obx(() => Text('\${controller.state.count}'));`}</CodeBlock>
         </p>
       </Q>
 
-      <Q q='"Class X is not registered"'>
+      <Q q='"X" not found. Register it first with "Get.put<X>(...)"…'>
         <p>
           <code>Get.find&lt;X&gt;()</code> ran before anything registered X.
           Check that the <code>GetInWidget</code> is an ancestor of the widget
@@ -200,11 +203,14 @@ GetIn<C>(() => C(userId: id));`}</CodeBlock>
 
       <Q q="Where should derived state live?">
         <p>
-          As a getter on the state class, not in the builder. It stays testable
-          and reusable, and the <code>Obx</code> still tracks the underlying
-          variables it reads.
+          As a getter on the state, not in the builder. It stays testable and
+          reusable, and the <code>Obx</code> still tracks the underlying
+          variables it reads. With a generated state, put it in an extension on
+          the generated class, in the controller&apos;s library:
         </p>
-        <CodeBlock>{`double get total => _items.fold(0, (s, i) => s + i.price);`}</CodeBlock>
+        <CodeBlock>{`extension CartDerived on _CartState {
+  double get total => items.fold(0, (s, i) => s + i.price);
+}`}</CodeBlock>
       </Q>
 
       <h2>Performance</h2>

@@ -180,17 +180,3 @@ abstract class GetxController<T extends GetxState> extends ListNotifier
     }
   }
 }
-
-/// A base controller class for reactive state management using Rx variables.
-///
-/// This class is a lightweight alternative to [GetxController] when you only
-/// need reactive variables without the need for manual UI updates.
-///
-/// Example:
-/// ```dart
-/// class UserController extends RxController {
-///   final name = 'John'.obs;
-///   final age = 30.obs;
-/// }
-/// ```
-abstract class RxController with GetLifeCycleMixin {}

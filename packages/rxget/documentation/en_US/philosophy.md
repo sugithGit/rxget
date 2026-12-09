@@ -136,7 +136,7 @@ The widget surface is four widgets:
 
 | Rule                                         | Enforced by                                  |
 | -------------------------------------------- | -------------------------------------------- |
-| A state class must be private                | runtime assertion + `getx_state_must_be_private` lint |
+| A state class must be private                | runtime assertion + `getx_state_must_be_private` lint (with quick fix) |
 | `Rx` fields inside a state must be private   | `avoid_public_rx_declaration` lint (with quick fix) |
 | `Rx` fields belong in a `GetxState`          | `avoid_rx_outside_getx_state` lint           |
 | Every `Rx` is closed in `onClose()`          | abstract `onClose()` + `rxget_generator`     |

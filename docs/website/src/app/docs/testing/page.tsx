@@ -638,7 +638,7 @@ test('autosave is debounced', () {
           </thead>
           <tbody className="text-muted-foreground">
             <Row
-              a={'"X" not found. You need to call "Get.put(X())"'}
+              a={'"X" not found. Register it first with "Get.put<X>(...)", …'}
               b="The fake or controller was never registered, or was registered under a concrete type."
               c="Get.put<AbstractType>(Fake()) in setUp."
             />

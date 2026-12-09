@@ -43,6 +43,20 @@ export default function GetInWidgetPage() {
         <code>onClose()</code> runs, and its state disposes.
       </p>
 
+      <h2>GetInWidget</h2>
+
+      <CodeBlock>{`const GetInWidget({
+  required List<GetInBase> dependencies,
+  required Widget child,
+  Key? key,
+})`}</CodeBlock>
+
+      <p>
+        It registers every entry of <code>dependencies</code> in{" "}
+        <code>initState</code>, builds <code>child</code> unchanged, and
+        disposes the entries in reverse order when it unmounts.
+      </p>
+
       <h2>GetIn</h2>
 
       <CodeBlock>{`GetIn<T>(
@@ -234,17 +248,15 @@ second Page 1 popped  → deleted, onClose() runs         (0 holders)`}</CodeBlo
 )`}</CodeBlock>
 
       <h3>App-wide services</h3>
+      <p>
+        A service that lives as long as the app does not need a scope: register
+        it in <code>main()</code> with <code>permanent: true</code>.
+      </p>
 
       <CodeBlock>{`void main() {
-  runApp(
-    GetInWidget(
-      dependencies: [
-        GetIn<ApiService>(() => ApiService(), lazy: false),
-        GetIn<AuthService>(() => AuthService()),
-      ],
-      child: const MyApp(),
-    ),
-  );
+  Get.put(ApiService(), permanent: true);
+  Get.lazyPut(() => AuthService(), permanent: true);
+  runApp(const MyApp());
 }`}</CodeBlock>
 
       <h2>Reading the dependency</h2>
@@ -307,7 +319,7 @@ class CounterView extends StatelessWidget {
       </p>
 
       <CodeBlock>{`class _MyPageState extends State<MyPage> {
-  final _dep = GetIn<PageController>(() => PageController());
+  final _dep = GetIn<MyPageController>(() => MyPageController());
 
   @override
   void initState() {

@@ -76,7 +76,7 @@ export default function MigrationPage() {
           ],
           [
             "Tooling enforces the rules",
-            "A runtime assertion, three lint rules with quick fixes, and a code generator that writes the state class and its onClose() for you.",
+            "A runtime assertion, three lint rules (two with quick fixes), and a code generator that writes the state class and its onClose() for you.",
           ],
           [
             "Easier tests",
@@ -309,8 +309,11 @@ class CounterController extends GetxController<_CounterState> {
           the field is <code>final</code>.
         </li>
         <li>
-          Controllers with no state at all can extend{" "}
-          <code>RxController</code> (lifecycle only) instead.
+          A service with no UI state that still needs{" "}
+          <code>onInit</code>/<code>onClose</code> is also a{" "}
+          <code>GetxController&lt;_State&gt;</code>; its state holds whatever
+          status it exposes (for example, whether a socket is connected). A
+          service with no lifecycle is a plain Dart class.
         </li>
       </ol>
 
@@ -520,10 +523,11 @@ Get.spawn<RowController>(() => RowController());`}</CodeBlock>
       <h3>Changed or removed</h3>
       <MappingTable
         rows={[
-          ["class C extends GetxController", "GetxController<_State> with a private GetxState, or RxController"],
+          ["class C extends GetxController", "GetxController<_State> with a private GetxState"],
           ["Bindings, BindingsBuilder, GetPage(binding:)", "GetInWidget + GetIn<T>"],
           ["Get.putAsync", "await the value, then Get.put"],
           ["Get.create", "Get.spawn"],
+          ["RxController", "GetxController<_State> (services included)"],
           ["SmartManagement route disposal", "GetInWidget scope (no route awareness)"],
           ["GetView<T>, GetWidget<T>", "StatelessWidget + Get.find<T>()"],
           ["GetX<T> widget", "GetInWidget + Obx"],
@@ -559,7 +563,7 @@ Get.spawn<RowController>(() => RowController());`}</CodeBlock>
               ["The getter 'value' isn't defined for 'int'", "The view reads state.count (an int), not .value."],
               ["Can't assign to the final variable '_count'", "Write state._count.value = …, not _count = …."],
               ["ObxError", "The Obx builder reads no reactive value. Move the read inside the closure."],
-              ["'X' not found. You need to call Get.put(X())", "The controller lost its Binding. Wrap the page in a GetInWidget."],
+              ['"X" not found. Register it first with "Get.put<X>(...)", …', "The controller lost its Binding. Wrap the page in a GetInWidget."],
               ["Ambiguous import: 'Get' / 'Obx'", "A file still imports package:get. Remove it."],
             ].map(([a, b]) => (
               <tr key={a} className="border-b border-border/50 align-top">
@@ -592,8 +596,7 @@ Get.spawn<RowController>(() => RowController());`}</CodeBlock>
         </li>
         <li>No GetX routing, snackbar, GetConnect or <code>.tr</code> calls remain.</li>
         <li>
-          Every controller extends <code>GetxController&lt;_State&gt;</code>{" "}
-          or <code>RxController</code>.
+          Every controller extends <code>GetxController&lt;_State&gt;</code>.
         </li>
         <li>Every Rx is private, in a GetxState, and closed in its onClose().</li>
         <li>Every screen controller is scoped by a GetInWidget.</li>

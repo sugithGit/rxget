@@ -42,7 +42,9 @@ export default function WorkersPage() {
             </tr>
             <tr>
               <td className="py-2 pr-4 font-mono text-xs text-foreground">once</td>
-              <td className="py-2 pr-4">The first change only</td>
+              <td className="py-2 pr-4">
+                The first change (that passes <code>condition</code>) only
+              </td>
               <td className="py-2">One-time setup after first load</td>
             </tr>
           </tbody>
@@ -247,7 +249,7 @@ void onClose() {
       <CodeBlock>{`ever(
   state._value,
   _onChange,
-  condition: () => state.isEnabled,   // skip the callback when false
+  condition: () => state.isEnabled,   // a bool or bool Function(); default true
   // Either of these makes the worker use the variable's stream:
   onError: (Object e) => log(e),
   onDone: () => log('stream closed'),

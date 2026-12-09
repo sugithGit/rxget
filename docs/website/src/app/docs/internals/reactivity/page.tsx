@@ -31,7 +31,7 @@ export default function ReactivityPage() {
       <div className="not-prose my-6 space-y-2">
         {[
           ["Notifier", "A singleton holding the reactive scope that is currently building."],
-          ["NotifyData", "The scope itself: an updater callback, a disposer list, and the set of objects read so far."],
+          ["NotifyData", "The scope itself: an updater callback, a disposer list, the set of objects read so far, and the set read by the previous build."],
           ["RxObserverScope", "Per-widget state: what it observed last build, and the diff logic."],
           ["ListNotifierSingleMixin", "The listener list every Rx carries."],
         ].map(([name, desc]) => (
@@ -76,6 +76,7 @@ Widget build() {
         updater: updater,
         disposers: disposers,
         observed: current,
+        previous: previous,
         throwException: throwException,
       ),
       body,
@@ -117,6 +118,15 @@ void reportRead() {
   // variable's listener list.
   if (!data.observed.add(updaters)) return;
 
+  // Already subscribed during the previous pass: skip the scan of the
+  // listener list (the common case for every rebuild after the first).
+  final previous = data.previous;
+  if (previous != null &&
+      previous.contains(updaters) &&
+      !updaters.isDisposed) {
+    return;
+  }
+
   final listener = data.updater;
   if (!updaters.containsListener(listener)) {
     updaters.addListener(listener);
@@ -127,7 +137,9 @@ void reportRead() {
         The <code>observed.add</code> returning <code>false</code> is the fast
         path: an <code>Obx</code> that reads <code>count</code> five times in
         one build does one hash insert and four hash lookups, not five scans of
-        the listener list.
+        the listener list. The <code>previous</code> check is the second fast
+        path: on every rebuild after the first, a variable that was already
+        observed is not looked up in its listener list at all.
       </p>
 
       <Callout variant="note" title="Reads outside a build are free">
@@ -158,11 +170,11 @@ void reportRead() {
       <h3>5. A write notifies</h3>
 
       <CodeBlock title="the write path">{`_count.value = 5;
-  → RxObjectMixin.value=      // bails if unchanged or disposed
-  → GetListenable.value=
-  → refresh()
-  → _notifyUpdate()           // calls each registered updater
-  → ObxElement → requestReactiveRebuild()`}</CodeBlock>
+  → GetListenable.value=        // bails if disposed or unchanged
+  → notifyListenersUnchecked()
+  → _notifyUpdate()             // calls each registered updater
+  → ObxElement.getUpdate()
+  → requestReactiveRebuild()`}</CodeBlock>
 
       <h3>6. The rebuild is coalesced</h3>
 

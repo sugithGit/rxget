@@ -261,9 +261,11 @@ class CounterState {
 
 ### Controllers with no UI state
 
-Services and coordinators with no reactive fields can extend `RxController`
-(lifecycle only). If they hold `Rx` values, make them
-`GetxController<_ServiceState>` so the values have an owner.
+`GetxController<_State>` is the only controller base class (GetX's
+`RxController` is not available). A service or coordinator that needs
+`onInit`/`onClose` becomes `GetxController<_ServiceState>`, with its state
+holding whatever status it exposes. One with no lifecycle becomes a plain
+class.
 
 ### StateMixin
 
@@ -389,11 +391,10 @@ See the [rxget_lint README](../../../rxget_lint/README.md).
 | `.obs`, `Rx<T>`, `RxInt`, `RxList`, `RxMap`, `RxSet`, `Rxn<T>` … | same |
 | `Obx` | same |
 | `GetBuilder<T>`, `update([ids])`, `id`, `tag`, `init`, `filter`, `autoRemove`, `assignId`, `global` | same |
-| `Get.put`, `Get.lazyPut`, `Get.find`, `Get.delete`, `Get.deleteAll`, `Get.replace`, `Get.lazyReplace`, `Get.reload`, `Get.isRegistered`, `Get.isPrepared`, `tag`, `permanent`, `fenix` | same |
+| `Get.put`, `Get.lazyPut`, `Get.putOrFind`, `Get.find`, `Get.delete`, `Get.deleteAll`, `Get.replace`, `Get.lazyReplace`, `Get.reload`, `Get.reloadAll`, `Get.isRegistered`, `Get.isPrepared`, `tag`, `permanent`, `fenix` | same |
 | `ever`, `once`, `everAll`, `Worker`, `Workers` | same; callbacks run in a microtask after the write |
 | `onInit`, `onReady`, `onClose`, `initialized`, `isClosed` | same |
 | `GetxController` | now `GetxController<_PrivateState>` |
-| `RxController` | same (lifecycle only) |
 | `Get.reset()` | exists — calls `onClose()` on every created instance (permanent included), then clears the registry; `clearRouteBindings` is deprecated |
 
 ### Changed or replaced
@@ -403,6 +404,7 @@ See the [rxget_lint README](../../../rxget_lint/README.md).
 | `Bindings`, `BindingsBuilder`, `GetPage.binding`, `initialBinding` | `GetInWidget` / `Get.put` in `main()` |
 | `Get.putAsync` | `await` then `Get.put` |
 | `Get.create` | `Get.spawn` |
+| `RxController` | `GetxController<_State>` (services included) |
 | `GetView<T>`, `GetWidget<T>` | `StatelessWidget` + `Get.find<T>()` in `build` |
 | `GetX<T>` widget | `GetInWidget` + `Obx` |
 | `ObxValue`, `Observer` | `Obx` (or `StatefulWidget` for local UI state) |

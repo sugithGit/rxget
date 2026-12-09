@@ -26,8 +26,9 @@ export default function MemoryPage() {
               └── Controller.onClose()
                     ├── your cleanup — timers, workers, subscriptions
                     └── super.onClose()
-                          └── state.onClose()
-                                └── _count.close(), _items.close(), ...`}</CodeBlock>
+                          ├── state.onClose()
+                          │     └── _count.close(), _items.close(), ...
+                          └── dispose()   — drops GetBuilder listeners`}</CodeBlock>
 
       <p>
         Each link is automatic except the middle one. You write{" "}
@@ -225,7 +226,7 @@ Obx(() => Text(currentItem.title))
                 Scoped controllers
               </td>
               <td className="py-2 pr-4">rxget</td>
-              <td className="py-2">GetInWidget unmount</td>
+              <td className="py-2">Unmount of the last GetInWidget (or useGetIn) using it</td>
             </tr>
             <tr>
               <td className="py-2 pr-4 font-mono text-xs text-foreground">
@@ -242,11 +243,7 @@ Obx(() => Text(currentItem.title))
 
       <h3>Count listeners</h3>
 
-      <CodeBlock>{`test('the view releases its subscriptions', () async {
-  expect(controller.state.itemsListenerCount, 0);
-});
-
-// listenersLength is public on every reactive object
+      <CodeBlock>{`// listenersLength and isDisposed are public on every reactive object
 expect(myRx.listenersLength, 1);
 expect(myRx.isDisposed, false);`}</CodeBlock>
 
@@ -262,7 +259,7 @@ expect(myRx.isDisposed, false);`}</CodeBlock>
       <h3>Watch the container</h3>
 
       <CodeBlock>{`Get.isRegistered<CartController>();
-Get.getInstanceInfo<CartController>();   // isRegistered, isPermanent, isInit`}</CodeBlock>
+Get.getInstanceInfo<CartController>();   // isRegistered, isPermanent, isSingleton, isPrepared, isInit`}</CodeBlock>
 
       <p>
         If a controller is still registered after its screen is gone, either

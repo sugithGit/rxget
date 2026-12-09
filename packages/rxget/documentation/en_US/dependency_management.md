@@ -68,8 +68,9 @@ class ProfileView extends StatelessWidget {
   `register()` on each `GetIn`, in list order.
 - `GetInWidget.dispose` calls `dispose()` on exactly those captured `GetIn`s, in
   **reverse** order (a dependency is usually built from the ones before it, so
-  it is closed first). Each runs `Get.delete<T>()` → the controller's
-  `onClose()` → `state.onClose()`.
+  it is closed first). Each releases its share; when the last share goes it runs
+  `Get.delete<T>()` → the controller's `onClose()` → `state.onClose()` (see
+  [Ownership](#ownership-shared-scopes)).
 - Parent rebuilds are safe: the captured objects are what gets disposed, so the
   `GetIn(...)` objects created again in a rebuilt `build` method are ignored.
 - `GetIn<T>(builder, {bool lazy = true, String? tag})`. The builder is a
@@ -185,8 +186,10 @@ A second `lazyPut` for the same key is ignored.
 void spawn<S>(S Function() builder, {String? tag, bool permanent = true});
 ```
 Registers a factory that builds a **new** instance on **every** `find`, starting
-each controller's lifecycle. Deleting a spawned type removes the factory only —
-instances already handed out are not closed; whoever holds them owns them.
+each controller's lifecycle. `permanent` defaults to `true` here, so removing
+the factory takes `Get.delete<S>(force: true)`. Deleting a spawned type removes
+the factory only — instances already handed out are not closed (not even by
+`Get.reset`); whoever holds them owns them.
 
 ```dart
 S putOrFind<S>(S Function() builder, {String? tag});
@@ -198,6 +201,7 @@ Returns the registered instance, or builds, registers and returns one.
 ```dart
 S find<S>({String? tag});        // throws if not registered
 S? findOrNull<S>({String? tag}); // null if not registered
+T call<T>();                     // Get<T>() — shorthand for Get.find<T>()
 ```
 
 `find` throws an error explaining how to register `S` (`Get.put` /
@@ -221,15 +225,22 @@ void deleteAll({bool force = false});
 void replace<P>(P child, {String? tag});
 void lazyReplace<P>(P Function() builder, {String? tag, bool? fenix});
 ```
-Delete (closing the old instance) and register a new instance / factory,
-preserving `permanent`.
+Delete (closing the old instance, even if it was `permanent`) and register a new
+instance / factory. `replace` keeps the old registration's `permanent` flag and,
+like `put`, starts the new controller immediately. `lazyReplace` registers a
+non-permanent factory; `fenix` defaults to `true` when the old registration was
+permanent.
 
 ```dart
 void reload<S>({String? tag, bool force = false});
 void reloadAll({bool force = false});
 ```
-Close the current instance and keep the registration, so the next `find`
-builds a fresh one. Permanent instances need `force: true`.
+Drop the current instance but keep the registration, so the next `find` calls
+the builder again. Permanent instances need `force: true`. `reload` closes the
+instance (`onDelete()` → `onClose()`); `reloadAll` drops instances **without**
+closing them. Only factory registrations (`lazyPut`, lazy `GetIn`) get a fresh
+instance: the builder behind `put` returns the object it was given, so after
+`reload` the next `find` returns that same, now closed, instance.
 
 The string `key:` parameter on `delete` and `reload` is deprecated — identify
 the registration with the type argument and `tag`.
@@ -245,7 +256,8 @@ bool resetInstance();
 void reset(); // same thing
 ```
 Calls `onClose()` on every lifecycle instance that was created — **including
-permanent ones**, newest first — then empties the container. Intended for test
+permanent ones**, newest first — then empties the container. Instances handed
+out by `spawn` are not tracked and are not closed. Intended for test
 teardown (`tearDown(Get.reset)`) and for full app resets such as sign-out.
 The `clearRouteBindings` parameter is deprecated and has no effect.
 

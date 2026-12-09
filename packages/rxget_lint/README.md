@@ -116,7 +116,7 @@ public getter, which you add next.
 > memory leaks and maintainability issues.
 
 Checks non-static fields of every class that is **not** a `GetxState` subclass
-— controllers, `RxController`s, services, widgets' `State`s — using the same
+— controllers, services, widgets' `State`s — using the same
 reactive-type detection as above. Top-level and local variables are not checked.
 
 ```dart

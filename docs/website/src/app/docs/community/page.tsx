@@ -111,7 +111,9 @@ dart analyze`}</CodeBlock>
   rxget_lint/         analyzer plugin
   hooks_rxget/        flutter_hooks bridge
 examples/
-  counter_example/    the app from the Counter App guide
+  counter_example/    a counter app whose state is generated
+benchmarks/
+  state_management_comparison/   rxget vs GetX, Bloc, Riverpod, MobX
 docs/website/         this site`}</CodeBlock>
 
       <h2>Filing a good bug report</h2>

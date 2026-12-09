@@ -159,6 +159,7 @@ class ProfileController extends GetxController<_ProfileState> {
   void rename(String value) {
     state.name = value;
     update();              // rebuild every GetBuilder on this controller
+                           // that has no id
   }
 }`}</CodeBlock>
 

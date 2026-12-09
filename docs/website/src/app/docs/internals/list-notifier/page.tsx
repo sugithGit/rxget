@@ -13,8 +13,10 @@ export default function ListNotifierPage() {
     <>
       <h1>ListNotifier</h1>
       <p className="lead">
-        Every reactive object in rxget — every <code>Rx</code>, every{" "}
-        <code>GetxController</code> — is a <code>ListNotifier</code>. It is
+        Every reactive object in rxget is built on the same notifier: every{" "}
+        <code>Rx</code> is a <code>ListNotifierSingle</code>, and every{" "}
+        <code>GetxController</code> is a <code>ListNotifier</code> (single
+        listeners plus id groups). It is
         Flutter&apos;s <code>ChangeNotifier</code> idea with two additions: a
         disposer returned from <code>addListener</code>, and listeners grouped
         by id.
@@ -56,28 +58,35 @@ remove();   // no need to hold onto the closure`}</CodeBlock>
         allocation-free.
       </p>
 
-      <CodeBlock title="list_notifier.dart">{`void _notifyUpdate() {
-  final updaters = _updaters;
-  if (updaters == null) return;
+      <CodeBlock title="list_notifier.dart">{`// Listener storage, in registration order. The first listener lives in
+// _first and only the second and later ones in _rest, so the common cases —
+// no listener, or exactly one — need no list at all. _rest is a shared
+// marker list once disposed, so isDisposed is one identity check.
+GetStateUpdate? _first;
+List<GetStateUpdate>? _rest;
 
-  final length = updaters.length;
-  // A reactive variable is notified on every write, so the two common cases
-  // — nothing is observing it, and exactly one widget is — are worth keeping
-  // allocation-free. Copying only matters when a listener can add or remove
-  // listeners while the list is being walked.
-  if (length == 0) return;
-  if (length == 1) {
-    updaters[0]();
+void _notifyUpdate() {
+  final rest = _rest;
+  if (rest == null) {
+    // No listener, or exactly one: the case on almost every write.
+    _first?.call();
     return;
   }
-  for (final element in List<GetStateUpdate>.of(updaters, growable: false)) {
-    element();
+  if (identical(rest, _disposedMarker)) return;
+  // Several listeners. Walk a snapshot, so a listener that adds or removes
+  // listeners does not disturb this notification.
+  final first = _first;
+  final snapshot = List<GetStateUpdate>.of(rest, growable: false);
+  first?.call();
+  for (final listener in snapshot) {
+    listener();
   }
 }`}</CodeBlock>
 
       <p>
         Zero listeners and one listener — between them the overwhelming majority
-        of writes — allocate nothing. Only the multi-listener case copies, and
+        of writes — allocate nothing, and an object with at most one listener
+        holds no list at all. Only the multi-listener case copies, and
         it copies because a listener is allowed to add or remove listeners while
         being notified.
       </p>
@@ -112,9 +121,11 @@ HashMap<Object?, ListNotifierSingleMixin> get _groupIds =>
 
       <p>
         Because <code>ListNotifier</code> mixes in both the single and group
-        behaviour, every controller and every <code>Rx</code> used to carry an
-        empty <code>HashMap</code>. Creating it lazily is a meaningful part of
-        why controller construction got faster — see{" "}
+        behaviour, every controller used to carry an empty{" "}
+        <code>HashMap</code>. Creating it lazily is part of why controller
+        construction got faster. Reactive variables go further: since 2.0.0
+        an <code>Rx</code> is a <code>ListNotifierSingle</code> and carries no
+        group fields at all — see{" "}
         <a href="/docs/performance">Performance Metrics</a>.
       </p>
 
@@ -173,22 +184,13 @@ RxLifecycleDebug.stackFrameCount = 16;`}</CodeBlock>
 
       <h3>One trace per object, not two</h3>
       <p>
-        <code>ListNotifier</code> mixes in both notifier mixins. Each used to
-        capture its own creation trace, so every controller paid for two{" "}
-        <code>StackTrace.current</code> calls. The group mixin now borrows the
-        single mixin&apos;s:
+        <code>ListNotifier</code> mixes in both notifier mixins. The group
+        mixin is declared <code>on ListNotifierSingleMixin</code> and reuses
+        that mixin&apos;s creation trace, so a controller captures one{" "}
+        <code>StackTrace.current</code>, not two. The debug data (creation
+        trace, dispose trace, label) lives in a small object that exists only
+        in debug builds or once a <code>debugLabel</code> is set.
       </p>
-
-      <CodeBlock title="list_notifier.dart">{`/// Where this object was created, borrowed from [ListNotifierSingleMixin]
-/// when it is present. Capturing a second trace here would double the cost
-/// of creating a [ListNotifier] in debug mode for the same information.
-StackTrace? get _debugGroupCreationStack {
-  final Object self = this;
-  if (self is ListNotifierSingleMixin) {
-    return self._debugCreationStack;
-  }
-  return null;
-}`}</CodeBlock>
 
       <h2>GetListenable&lt;T&gt;</h2>
       <p>
@@ -200,7 +202,9 @@ StackTrace? get _debugGroupCreationStack {
 Stream<T> get stream;          // lazily created broadcast stream
 StreamController<T> get subject;
 StreamSubscription<T> listen(void Function(T) onData, {...});
-void close();                  // removes the stream listener, closes, disposes`}</CodeBlock>
+void close();                  // cancels bound streams, closes the stream, disposes
+T get untrackedValue;          // read without subscribing the building widget
+void refresh();                // public on Rx: notify after an in-place mutation`}</CodeBlock>
 
       <Callout variant="tip" title="The stream is opt-in">
         <p>

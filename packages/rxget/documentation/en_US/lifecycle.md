@@ -1,7 +1,7 @@
 # Lifecycle
 
-Every `GetxController` and `RxController` mixes in `GetLifeCycleMixin`, which
-gives it three hooks and two flags.
+Every `GetxController` mixes in `GetLifeCycleMixin`, which gives it three
+hooks and two flags.
 
 ```
  constructed ──▶ onInit() ──(next frame)──▶ onReady() ──▶ ... ──▶ onClose()
@@ -14,7 +14,8 @@ gives it three hooks and two flags.
 | `onReady()` | One frame after `onInit()` (scheduled with `addPostFrameCallback`); skipped if the instance was closed before that frame | Work that needs a laid-out frame |
 | `onClose()` | When the instance is deleted (`Get.delete`, `GetInWidget` unmount, `replace`, `reload`) | Dispose: workers, subscriptions, `TextEditingController`s, timers |
 
-Flags: `initialized` (after `onInit`), `isClosed` (after `onClose`).
+Flags: `initialized` (set once `onInit` returns), `isClosed` (set just before
+`onClose` runs, so it is already `true` inside `onClose`).
 
 ## Rules
 
@@ -86,7 +87,9 @@ class SearchController extends GetxController<_SearchState> {
 | `GetBuilder(init: c)` (not registered)   | on first build    | when it unmounts, if `autoRemove` (default) |
 | `Get.delete<C>()`                        | —                 | yes |
 | `Get.deleteAll(force: true)`             | —                 | yes, for every instance |
-| `Get.replace` / `Get.reload`             | new instance: on next find | old instance: yes |
+| `Get.replace(c2)`                         | new instance: immediately | old instance: yes |
+| `Get.lazyReplace` / `Get.reload`         | new instance: on next find (`reload` of a `Get.put` registration hands back the same, closed instance) | old instance: yes |
+| `Get.reloadAll()`                        | new instance: on next find (factory registrations only) | **no** — instances are dropped without closing |
 | `Get.reset()` / `Get.resetInstance()`    | —                 | yes, for every created instance (permanent included), then the registry is cleared |
 
 ## onReady and tests

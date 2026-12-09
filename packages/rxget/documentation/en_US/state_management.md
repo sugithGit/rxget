@@ -13,7 +13,7 @@ Both use the same shape: a private `GetxState` owned by a `GetxController`.
 - [The three-layer rule](#the-three-layer-rule)
 - [GetxState](#getxstate)
 - [GetxController](#getxcontroller)
-- [RxController](#rxcontroller)
+- [Services](#services)
 - [Reactive types](#reactive-types)
   - [Creating reactive values](#creating-reactive-values)
   - [Reading and writing](#reading-and-writing)
@@ -165,18 +165,35 @@ class CounterController extends GetxController<_CounterState> {
 }
 ```
 
-## RxController
+## Services
+
+`GetxController<_State>` is the only controller base class. A service that
+needs `onInit`/`onClose` — a socket wrapper, a repository holding a
+subscription — is a controller too; its state holds whatever status it exposes:
 
 ```dart
-abstract class RxController with GetLifeCycleMixin {}
+class _SocketState extends GetxState {
+  final _connected = false.obs;
+  bool get connected => _connected.value;
+
+  @override
+  void onClose() => _connected.close();
+}
+
+class SocketService extends GetxController<_SocketState> {
+  @override
+  final state = _SocketState();
+
+  @override
+  void onInit() {
+    super.onInit();
+    // connect, then:
+    state._connected.value = true;
+  }
+}
 ```
 
-A controller with the lifecycle (`onInit`, `onReady`, `onClose`) and nothing
-else — no `state`, no `update()`, no listeners. Use it for services and
-coordinators that have no UI state of their own. If it needs reactive values,
-prefer a `GetxController<_State>` instead, so those values have an owner that
-closes them (the `avoid_rx_outside_getx_state` lint flags `Rx` fields in any
-class that is not a `GetxState`).
+A service with no lifecycle is a plain Dart class.
 
 ## Reactive types
 
@@ -193,9 +210,9 @@ class that is not a `GetxState`).
 | `<int>{}.obs`                   | `RxSet<int>`          |
 | `User().obs`                    | `Rx<User>`            |
 | `Rx<User>(user)`                | `Rx<User>`            |
-| `Rxn<User>()`                   | `Rx<User?>`, starts `null` |
+| `Rxn<User>()`                   | `Rxn<User>` (an `Rx<User?>`), starts `null` |
 | `RxnInt()`, `RxnString()`, `RxnBool()`, `RxnDouble()`, `RxnNum()` | nullable variants |
-| `RxNum(0)`                      | `Rx<num>`             |
+| `RxNum(0)`                      | `RxNum` (an `Rx<num>`) |
 
 > `RxList()`, `RxMap()` and `RxSet()` with no argument wrap a **const, unmodifiable**
 > collection — calling `add` on them throws `UnsupportedError`. Start from a
@@ -217,8 +234,8 @@ count();            // call syntax: read
 count.string;       // value.toString()
 ```
 
-`RxInt` also supports `count + 1` / `count - 1`, which write to the same
-object. Prefer `.value++` — it is unambiguous, and a `final _count` field
+`RxInt`, `RxDouble` and `RxNum` (and their `Rxn…` variants) also support
+`count + 1` / `count - 1`, which write to the same object. Prefer `.value++` — it is unambiguous, and a `final _count` field
 cannot be reassigned by `_count++`.
 
 ### When a change notifies
@@ -238,9 +255,8 @@ count.trigger(5); // set and always notify
 count.refresh();  // notify with the current value
 ```
 
-A write marks every observing `Obx`/`GetBuilder` dirty immediately (like
-`setState`); Flutter rebuilds each one once on the next frame, however many
-values changed. A write that happens while another widget is building is
+A write marks every observing `Obx` dirty immediately (like `setState`);
+Flutter rebuilds each one once on the next frame, however many values changed. A write that happens while another widget is building is
 deferred to the end of that frame instead of throwing.
 
 To read a value **without** subscribing the widget that is building — for
@@ -268,14 +284,15 @@ _user.value = _user.value.copyWith(name: 'b');
 ```
 
 `update(fn)` stores `fn(currentValue)` and notifies every listener (`Obx`,
-`GetBuilder`, workers, streams) even if the result is the same object.
+`Obl`, workers, streams) even if the result is the same object.
 `trigger(v)` sets `v` and notifies even when `v` equals the current value.
 
 ### Lists, maps and sets
 
 `RxList`, `RxMap` and `RxSet` implement `List`, `Map` and `Set`. Every mutating
 operation (`add`, `addAll`, `insert`, `remove`, `removeWhere`, `retainWhere`,
-`sort`, `clear`, `[]=`, `length =`, …) notifies.
+`sort`, `clear`, `[]=`, `length =`, …) notifies. `RxSet.add` and `RxSet.remove`
+notify only when the set actually changed.
 
 ```dart
 final _items = <String>[].obs;
@@ -313,7 +330,9 @@ Conditional helpers on plain lists/maps/sets: `addIf(condition, item)`,
   `round()`, `clamp()`, `isNegative`, … forwarded to `value`.
 - `RxString`: `isEmpty`, `isNotEmpty`, `contains`, `startsWith`, `toUpperCase`,
   `trim`, `split`, … forwarded to `value`; implements `Comparable` and `Pattern`.
-- All: `toJson()` (calls `toJson()` on the value for `Rx<T>`), `toString()`.
+- All: `toJson()` (JSON-native values — numbers, strings, bools, `null`, lists,
+  maps — as they are; any other value through its own `toJson()`, or an
+  `UnsupportedError` if it has none), `toString()`.
 
 ### Streams
 
@@ -517,6 +536,8 @@ private to that library).
   `final _count = 0.obs..debugLabel = 'Cart.count';`
 - `RxLifecycleDebug.captureStackTraces` / `stackFrameCount` tune the
   "used after close" diagnostics (debug builds only).
+- A `GetBuilder` rebuilds only on `update()`; it does not track `Rx` reads in
+  its builder — wrap those in an `Obx`.
 - `ObxError` means an `Obx` (or `Obl`) ran without reading any reactive value —
   see [widgets.md](widgets.md#obxerror).
 

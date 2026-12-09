@@ -6,8 +6,15 @@ import 'package:rxget/rxget.dart';
 // Shared test controllers
 // ---------------------------------------------------------------------------
 
+class _EmptyState extends GetxState {
+  @override
+  void onClose() {}
+}
+
 /// A minimal controller that records whether it has been closed.
-class PageAController extends RxController {
+class PageAController extends GetxController<_EmptyState> {
+  @override
+  final state = _EmptyState();
   bool wasDisposed = false;
 
   @override
@@ -18,7 +25,9 @@ class PageAController extends RxController {
 }
 
 /// A separate controller that Page B would register.
-class PageBController extends RxController {
+class PageBController extends GetxController<_EmptyState> {
+  @override
+  final state = _EmptyState();
   bool wasDisposed = false;
 
   @override

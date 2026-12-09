@@ -50,7 +50,7 @@ Humans: this is also the shortest complete summary of the rules.
    service, or at top level.
 2. **The state class is private** (`_FooState`) and lives in the **same
    library** as its controller (same file, or a `part` of it). `GetxController`
-   asserts this.
+   asserts the `_` prefix in debug builds.
 3. **`GetxState.onClose()` closes every `Rx` the state declares**, exactly once.
 4. **The controller is `GetxController<_FooState>` and declares
    `@override final state = _FooState();`** — a field, never a getter that
@@ -410,13 +410,16 @@ Full guide: [testing.md](testing.md).
 | Several instances of one type | `tag:` on `GetIn`/`put`/`find`/`GetBuilder` |
 | Async construction | `await` it, then `Get.put` |
 
-**Which controller base?**
+**Which base class?**
 
-| Has UI state? | Use |
-| ------------- | --- |
-| Yes (any `Rx` or `update()` fields) | `GetxController<_State>` |
-| No, needs lifecycle only | `RxController` |
-| No, no lifecycle | a plain class |
+| Needs | Use |
+| ----- | --- |
+| UI state (any `Rx` or `update()` fields) | `GetxController<_State>` |
+| Lifecycle only (a service) | `GetxController<_State>`; its state holds the status it exposes |
+| No lifecycle | a plain class |
+
+`GetxController<_State>` is the only controller base class; `RxController`
+does not exist.
 
 ## APIs that do not exist in rxget
 
@@ -431,7 +434,7 @@ Do not generate any of these:
 `Get.create`, `Get.testMode`, `GetView`, `GetWidget`, `GetX<T>` (the widget),
 `ObxValue`, `Observer`, `ValueBuilder`, `MixinBuilder`, `GetResponsiveView`,
 `StateMixin`, `RxStatus`, `GetStatus`, `.obx(…)`, `change(…)`,
-`SuperController`, `FullLifeCycleController`, `FullLifeCycleMixin`,
+`RxController`, `SuperController`, `FullLifeCycleController`, `FullLifeCycleMixin`,
 `GetSingleTickerProviderStateMixin`, `GetTickerProviderStateMixin`,
 `debounce`, `interval`, `Debouncer`, an un-parameterised `GetxController`.
 
@@ -475,9 +478,10 @@ flutter test
 
 `rxget_lint` (configured via `plugins:` in `analysis_options.yaml`) reports:
 
-- `getx_state_must_be_private` — quick fix: add `_` prefix.
-- `avoid_public_rx_declaration` — quick fix: add `_` prefix (then update
-  references and add a getter).
+- `getx_state_must_be_private` — quick fix: add `_` prefix (renames references
+  in the same library too).
+- `avoid_public_rx_declaration` — quick fix: add `_` prefix (renames references
+  in the same library; add a public getter for readers in other libraries).
 - `avoid_rx_outside_getx_state` — move the field into a `GetxState`.
 
 Do not silence these with `// ignore:` unless the user asks.
